@@ -1,0 +1,23 @@
+{
+  "mode": "exam",
+  "seed": 12345,
+  "a": {
+    "lp": 3500,
+    "hand": [53129443],
+    "monsters": [{"card": 89631139, "slot": 1, "position": "attack"}],
+    "spells": [{"card": 44095762, "slot": 0, "position": "down"}],
+    "grave": [70781052],
+    "banished": [{"card": 91152256, "position": "up"}],
+    "deck": [46986414, 89631139, 53129443],
+    "extra": [23995346]
+  },
+  "b": {
+    "lp": 5600,
+    "hand": [83764718],
+    "monsters": [{"card": 46986414, "slot": 2, "position": "defense"}],
+    "spells": [{"card": 41420027, "slot": 3, "position": "down"}],
+    "grave": [15025844],
+    "banished": [{"card": 74677422, "position": "down"}],
+    "deck": [89631139, 15025844, 91152256]
+  }
+}
