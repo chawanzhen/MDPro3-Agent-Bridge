@@ -5,6 +5,7 @@
 !/README.md
 !/AGENTS.md
 !/TRAINING.md
+!/DECK_MEMORY.md
 !/LICENSE
 !/THIRD_PARTY.md
 !/bridge/
@@ -17,6 +18,8 @@
 !/bridge/PublicDuel.cs
 !/bridge/README.md
 !/scripts/player-client.mjs
+!/scripts/deck-memory.mjs
+!/scripts/test-deck-memory.mjs
 !/scripts/player-guards.mjs
 !/scripts/player.ps1
 !/scripts/test-player-guards.mjs

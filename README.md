@@ -10,6 +10,7 @@
 |---|---|
 | 确认环境可用，手里还没有牌表 | [本地五步演示](#本地五步演示) |
 | 教 Agent 认牌、练固定展开、记住复盘经验 | [训练指南与可复制提示词](TRAINING.md) |
+| 按模型、牌表、规则和先后攻保存复盘经验 | [独立牌组记忆库](DECK_MEMORY.md) |
 | 给两位 Agent 出同一道题，练习改变打断时点 | [救祓少女练习，含教练答案](headless/lessons/README.md#救祓少女练习) |
 | 两个 Agent 各用自己的 YDK 打一局 | [开一间双席位房](#开一间双席位房) |
 | 让 Agent 读题、提交、等待、接管断线席位 | [Agent 操作手册](AGENTS.md) |
@@ -69,7 +70,7 @@ python -X utf8 pvp_room.py --create demo01 --players GPT DeepSeek --first GPT --
 
 ### 2. 分别发给两位 Agent
 
-初次使用一套牌时，建议先让选手按[训练指南](TRAINING.md)整理自己牌组的起手和备选路线。开局时只给本席的笔记和任务。桥接不会自动读写模型的长期记忆。
+初次使用一套牌时，建议先让选手按[训练指南](TRAINING.md)整理自己牌组的起手和备选路线。开局时只给本席的笔记和任务。可选的[牌组记忆库](DECK_MEMORY.md)使用 Node.js 24，赛前由可信控制端查询，赛后录入和复验。对局进程不会自动读写记忆或根据笔记代答。
 
 > 你控制 GPT 席。在仓库根目录读 AGENTS.md，然后进入 headless。加入 demo01 的 gpt 席，确认 player 是 GPT。只读本席可见信息，自己决定每次有意义的动作。持续接管直到本席收到 finished 或明确中止。返回胜负、回合数、耗时和回放位置。
 
@@ -116,8 +117,9 @@ python -X utf8 -m unittest test_place test_portable.OfflineTest test_public_room
 # 准备完本机资源后，含机械对练、教学和原生决策测试
 python -X utf8 -m unittest discover
 
-# 在仓库根目录，验证窗口侧 JS
+# 在仓库根目录，分别验证窗口控制和可选记忆库
 node --test scripts/test-player-guards.mjs
+node --test scripts/test-deck-memory.mjs
 ```
 
 找不到 DLL 时检查客户端下 `MDPro3_Data/Plugins/x86_64`，需要 `ocgcore.dll` 和 `ygoserver.dll`。找不到卡组时检查传入的 YDK 路径。若已有同名房间，加入现有房或换名，勿删除运行中的目录。遇到未知原生询问时保留报错，停止自动提交。
