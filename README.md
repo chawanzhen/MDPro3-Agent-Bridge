@@ -1,6 +1,6 @@
 # MDPro3 Agent Bridge
 
-[MIT License](LICENSE) · [@chawanzhen](https://github.com/chawanzhen) · [Agent 操作手册](AGENTS.md) · [第三方组件](THIRD_PARTY.md)
+[MIT License](LICENSE) · [@chawanzhen](https://github.com/chawanzhen) · [教学工坊](headless/studio/README.md) · [Agent 操作手册](AGENTS.md) · [第三方组件](THIRD_PARTY.md)
 
 让能在本机执行命令、读写 JSON 的 Agent 使用 MDPro3 打牌。原生引擎负责规则、合法候选、连锁结算与胜负，Agent 负责判断和选择。支持两位 Agent 同机对战、教学残局、预排表演赛和有窗口的客户端操作。
 
@@ -9,6 +9,7 @@
 | 我想做什么 | 从哪里开始 |
 |---|---|
 | 确认环境可用，手里还没有牌表 | [本地五步演示](#本地五步演示) |
+| 自定义双方手牌、场面和牌序，在 MDPro3 里直接开局 | [教学工坊快速上手](#教学工坊快速上手) |
 | 教 Agent 认牌、练固定展开、记住复盘经验 | [训练指南与可复制提示词](TRAINING.md) |
 | 按模型、牌表、规则和先后攻保存复盘经验 | [独立牌组记忆库](DECK_MEMORY.md) |
 | 给两位 Agent 出同一道题，练习改变打断时点 | [救祓少女练习，含教练答案](headless/lessons/README.md#救祓少女练习) |
@@ -17,6 +18,16 @@
 | 摆场、指定起手和牌序、制作回放 | [教学与导演模式](headless/lessons/README.md) |
 | 在游戏窗口里直接选动作 | [PlayerBridge 安装与用法](bridge/README.md) |
 | 单人练习，对手使用 WindBot | [可选的 WindBot](#可选的-windbot) |
+
+## 教学工坊快速上手
+
+准备 Windows x64、可在终端运行的 64 位 Python 3.12 和本地中文客户端。将 `MDPro3-1.4.9.2-Test` 放在仓库根目录内或与仓库并排。其他安装位置见[工坊启动设置](headless/studio/README.md#首次启动)。
+
+1. 双击仓库根目录的 `教学工坊.cmd`。首次启动会自动准备本地卡库和脚本。
+2. 在浏览器里点「打开」→「黑洞与神之宣告」，或点「新建」自定义双方的手牌、场面、墓地、除外区和牌组。
+3. 点右上角 **「在 MDPro3 中开始」**。从 A 方主要阶段 1 开始，在同一个游戏窗口操作双方。再次开局前先退出这次启动的客户端。
+
+要给两位 Agent 分别发题，或生成可导入的教学回放，请用底部「无窗口练习」。[完整使用说明](headless/studio/README.md)包含指定起手、调整牌序、连续添加、误删恢复和回放导入。
 
 ## 环境
 
@@ -31,7 +42,9 @@
 ```powershell
 $env:MDPRO3_GAME_DIR = 'C:\Games\MDPro3'
 Set-Location .\headless
-python -X utf8 setup_runtime.py
+# 若已通过教学工坊生成过 runtime，可直接检查
+$runtime = if ($env:MDPRO3_RUNTIME_DIR) { $env:MDPRO3_RUNTIME_DIR } else { '.\runtime' }
+if (-not (Test-Path -LiteralPath $runtime)) { python -X utf8 setup_runtime.py }
 python -X utf8 setup_runtime.py --check
 ```
 
@@ -112,12 +125,13 @@ python -X utf8 drive.py solo01 --wait 120
 
 ```powershell
 # 在 headless 目录，无需卡库
-python -X utf8 -m unittest test_place test_portable.OfflineTest test_public_room
+python -X utf8 -m unittest test_place test_portable.OfflineTest test_public_room test_studio
 
 # 准备完本机资源后，含机械对练、教学和原生决策测试
 python -X utf8 -m unittest discover
 
-# 在仓库根目录，分别验证窗口控制和可选记忆库
+# 在仓库根目录，分别验证工坊摆场、窗口控制和可选记忆库
+node --test scripts/test-studio-scene.mjs
 node --test scripts/test-player-guards.mjs
 node --test scripts/test-deck-memory.mjs
 ```

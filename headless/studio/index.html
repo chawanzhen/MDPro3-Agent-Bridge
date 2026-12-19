@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>教学工坊 · MDPro3</title>
+<link rel="stylesheet" href="studio.css">
+<script type="module" src="studio.mjs"></script>
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <svg width="34" height="36" viewBox="0 0 34 36" fill="none" aria-hidden="true">
+      <path d="M17 1 32 9.5 17 18 2 9.5Z" stroke="currentColor" stroke-width="2.5"/>
+      <path d="m2 16 15 8.5L32 16M2 23l15 8.5L32 23" stroke="currentColor" stroke-width="2.5"/>
+      <path d="m17 6 6 3.5-6 3.5-6-3.5Z" fill="currentColor"/>
+    </svg>
+    <div><b>教学工坊</b><small>MDPRO3</small></div>
+  </div>
+  <button id="title" class="flat" title="牌局设置"></button>
+  <button class="history" data-icon="undo" id="undo" title="撤销 (Ctrl+Z)"><span>撤销</span></button>
+  <button class="history" data-icon="redo" id="redo" title="重做 (Ctrl+Y)"><span>重做</span></button>
+  <div class="spacer"></div>
+  <button class="flat" id="new" data-icon="plus">新建</button>
+  <button class="flat" id="open" data-icon="folder">打开</button>
+  <button id="save" data-icon="save" title="保存牌局 (Ctrl+S)">保存</button>
+  <i class="sep"></i>
+  <button id="mode" class="flat" data-icon="sliders">牌局设置</button>
+  <button class="primary" data-icon="play" id="start" title="以当前场面启动本机客户端，接下来在游戏窗口操作">在 MDPro3 中开始</button>
+</header>
+<main>
+  <aside class="library">
+    <div class="caption"><span data-icon="cards">卡片库</span><small id="count"></small><button id="filter" title="更多筛选" data-icon="sliders">筛选</button></div>
+    <label class="search"><i data-icon="search"></i><input autocomplete="off" id="search" placeholder="搜索卡名、卡号或效果" type="search" aria-label="搜索卡片"><kbd>/</kbd></label>
+    <div class="tabs" id="types">
+      <button data-type="0" class="on">全部</button><button data-type="1">怪兽</button>
+      <button data-type="2">魔法</button><button data-type="4">陷阱</button>
+    </div>
+    <div class="quick">
+      <select id="quickZone" title="选择连续添加的席位和卡区" aria-label="连续添加目标"></select>
+      <button id="quick" aria-pressed="false" title="开启后，点卡库中的卡直接加入指定区域">连续添加</button>
+    </div>
+    <div id="cards" aria-label="卡片搜索结果"></div>
+  </aside>
+  <section id="table" aria-label="双席教学牌桌"></section>
+  <aside class="inspector" id="details"></aside>
+</main>
+<footer>
+  <span class="status" id="status">正在读取本地卡库</span>
+  <div class="feedback">
+    <span id="hint">选择卡片后点击空位，或直接拖到目标区域</span>
+    <span id="toast" role="status" aria-live="polite" hidden></span>
+  </div>
+  <button class="flat" id="check" data-icon="check">校验场面</button>
+  <button class="flat" id="practice">无窗口练习</button>
+  <button class="flat" id="help" data-icon="help">操作说明</button>
+</footer>
+<dialog id="dialog"></dialog>
+<dialog id="duel"></dialog>
+<input id="jsonFile" type="file" accept=".json" hidden>
+<input id="ydkFile" type="file" accept=".ydk" hidden>
+</body>
+</html>
