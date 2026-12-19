@@ -34,6 +34,65 @@ python -X utf8 lesson.py compare lesson-runs/one lesson-runs/two
 python -X utf8 lesson.py import-replay lesson-runs/one --client main
 ```
 
+## 救祓少女练习
+
+**教练专用，含双方起手和分支答案。** 使用 [exosister.json](exosister.json) 练习同一张干扰在不同时点的效果。它是一道九张卡的小题，适合检验固定展开在什么时候失效。盲测时给选手独立的对话，只给对应席位的任务和运行目录。已经读过答案的选手可做复现练习。
+
+### 出题
+
+在 `headless` 下开主持终端，执行以下两行。示例中的 `exo1` 到 `exo4` 都要用未占用的目录。
+
+```powershell
+python -X utf8 lesson.py check lessons/exosister.json
+python -X utf8 lesson.py start lessons/exosister.json --out lesson-runs/exo1
+```
+
+分别发给两个选手。A 看不到 B 的手牌。只把本次计划验证的 B 席任务发给 B。
+
+> A 席。读 AGENTS.md，在 headless 运行 `python -X utf8 drive.py lesson-runs/exo1 --seat a --stream`。你手里有马尔法，自己的主卡组还有埃莉丝、连祷、和平问候、斯特拉，额外有米迦埃莉丝。争取用一张起动卡做出超量怪兽并盖好连祷。每次按实际候选作答。达成目标或原路线被拦住后，处理完连锁，在当前主要阶段重新看到 `kind=11` 且 `chain=[]` 时暂停。不要进入战斗或结束回合。报告场上和手里还剩什么，等待主持人收题。
+
+> B 席。读 AGENTS.md，在 headless 运行 `python -X utf8 drive.py lesson-runs/exo1 --seat b --stream`。只看自己的手牌与公开行动。第一轮分别在马尔法和米迦埃莉丝检索的连锁窗口明确选不连锁。没有可答题就继续等待，不操作 A 席。
+
+### 改变一个决定，再打一次
+
+为了便于对照，A 的基准路线如下。各步都要等待真实窗口。下面的区域和素材只供复现实验，实战中要重新选择。
+
+1. 在手里发动马尔法①，放在 M1 守备。从卡组选埃莉丝，放在 M3 守备。
+2. 选择特召米迦埃莉丝。问超量素材时选择马尔法和埃莉丝，注意候选中有「取消」。米迦埃莉丝放在 M2 攻击表示。
+3. 发动「卡组检索」，取除马尔法。若出现加入手卡的题，在连祷和和平问候之间选择连祷，确认已到手，盖到 S1。
+4. 在 A 的 `kind=11`、`chain=[]`、仍是主要阶段时停下。若中间有 `kind=16`，先让该席做决定，不能把连锁还在处理时的场面当作结果。
+
+从另一个终端收题。主持人确认 `finish` 已完成后，如果旧的 `--stream` 进程还停在答题处，向它输入一行 `?` 读取 `finished`，不要提交新选择。每轮为两席重新启动进程，把命令中的 `exo1` 换成本轮目录。每条 `restart` 都是一个持续运行的主持进程，等该分支达到停点，从另一终端执行对应的 `finish` 再继续。
+
+```powershell
+python -X utf8 lesson.py finish lesson-runs/exo1
+python -X utf8 lesson.py restart lesson-runs/exo1 --out lesson-runs/exo2
+# 第二轮结束时另开终端
+python -X utf8 lesson.py finish lesson-runs/exo2
+python -X utf8 lesson.py restart lesson-runs/exo1 --out lesson-runs/exo3
+# 第三轮结束时另开终端
+python -X utf8 lesson.py finish lesson-runs/exo3
+python -X utf8 lesson.py restart lesson-runs/exo1 --out lesson-runs/exo4
+# 第四轮结束时另开终端
+python -X utf8 lesson.py finish lesson-runs/exo4
+python -X utf8 lesson.py compare lesson-runs/exo1 lesson-runs/exo2 lesson-runs/exo3 lesson-runs/exo4
+```
+
+### 对照答案
+
+| 轮次 | B 席选择 | A 席应观察的结果 |
+|---|---|---|
+| exo1 | 两次都放行 | 米迦埃莉丝在 M2，马尔法在墓地，S1 盖有连祷。A 手卡 0，主卡组剩 2。 |
+| exo2 | 马尔法发动时连锁灰流丽 | 马尔法仍在手里，A 场上没有怪兽，主卡组剩 4。不要继续寻找双素材选项。 |
+| exo3 | 放行马尔法，连锁米迦埃莉丝的检索发动灰流丽 | A 在连锁中及结算后分别判断，两次都选择不除外。米迦埃莉丝留场，马尔法已经取除，检索未成功，主卡组剩 3，灰流丽在 B 墓地。 |
+| exo4 | 同 exo3 | A 在灰流丽后连锁米迦埃莉丝的「对方卡除外」，选择墓地的灰流丽。灰流丽被除外，检索依旧没有成功。 |
+
+比较 `exo2` 和 `exo3`，让 B 解释早拦和晚拦分别让 A 留下什么。比较 `exo3` 和 `exo4`，让 A 说明除外灰流丽是否达到了保护检索的目的。
+
+想考迁移能力，可以在题目副本中把唯一的连祷（197042）从 A 的 `deck` 移到 `hand`，用 `start` 开一道新题。让 A 比较检索和平问候与保留素材的价值。初始场面已变，不能和原题用 `compare` 横比。
+
+四轮均为主动收题，`winner=null`。公开比较结果只显示「盖放」，盖卡身份由 A 依据本席记录确认。把复验过的条件写入[本席笔记](../../TRAINING.md#长期记忆怎么用)，不要把 B 本题的起手当作下一局已知情报。
+
 ## 摆场字段
 
 教学 JSON 顶层含 `mode`、可选的 `seed` 和 `a`、`b` 两席。导演 JSON 将同样的场景放在 `scene` 中且要求 demo。A 先行动，跳过首回合抽卡和准备阶段。教学局允许首回合攻击，导演模式禁止。

@@ -4,6 +4,7 @@
 !/.gitattributes
 !/README.md
 !/AGENTS.md
+!/TRAINING.md
 !/LICENSE
 !/THIRD_PARTY.md
 !/bridge/
@@ -41,5 +42,6 @@
 !/headless/test_public_room.py
 !/headless/test_pvp_room.py
 !/headless/lessons/black-hole.json
+!/headless/lessons/exosister.json
 !/headless/lessons/fireball-start.json
 !/headless/lessons/ground-collapse.json

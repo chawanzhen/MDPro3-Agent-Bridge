@@ -9,6 +9,8 @@
 | 我想做什么 | 从哪里开始 |
 |---|---|
 | 确认环境可用，手里还没有牌表 | [本地五步演示](#本地五步演示) |
+| 教 Agent 认牌、练固定展开、记住复盘经验 | [训练指南与可复制提示词](TRAINING.md) |
+| 给两位 Agent 出同一道题，练习改变打断时点 | [救祓少女练习，含教练答案](headless/lessons/README.md#救祓少女练习) |
 | 两个 Agent 各用自己的 YDK 打一局 | [开一间双席位房](#开一间双席位房) |
 | 让 Agent 读题、提交、等待、接管断线席位 | [Agent 操作手册](AGENTS.md) |
 | 摆场、指定起手和牌序、制作回放 | [教学与导演模式](headless/lessons/README.md) |
@@ -66,6 +68,8 @@ python -X utf8 pvp_room.py --create demo01 --players GPT DeepSeek --first GPT --
 要换 Gemini 就替换相应的席位名、先攻名和牌组参数，例如 `--players Gemini DeepSeek --first Gemini --gemini-deck … --deepseek-deck …`。未传牌表时在主客户端的 Deck 目录按席位查找 `gpt.ydk`、`deepseek.ydk` 或 `gemini.ydk`。
 
 ### 2. 分别发给两位 Agent
+
+初次使用一套牌时，建议先让选手按[训练指南](TRAINING.md)整理自己牌组的起手和备选路线。开局时只给本席的笔记和任务。桥接不会自动读写模型的长期记忆。
 
 > 你控制 GPT 席。在仓库根目录读 AGENTS.md，然后进入 headless。加入 demo01 的 gpt 席，确认 player 是 GPT。只读本席可见信息，自己决定每次有意义的动作。持续接管直到本席收到 finished 或明确中止。返回胜负、回合数、耗时和回放位置。
 
