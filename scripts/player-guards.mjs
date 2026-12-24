@@ -1,3 +1,20 @@
+export function checkState(s, delta = false) {
+  const version = s?.bridgeVersion;
+  if (version !== undefined && ![1, 2, 3].includes(version))
+    throw new Error('Unsupported PlayerBridge bridgeVersion. Check the client and plugin before acting.');
+  const ticket = typeof s?.ticket === 'string' && /^([0-9a-f]{32})-(\d+)$/.exec(s.ticket);
+  if (!ticket || typeof s.playing !== 'boolean' || typeof s.scene !== 'string' ||
+      !Array.isArray(s.actions) || !s.actions.every(x => typeof x === 'string') ||
+      !(delta && Object.hasOwn(s, 'baseRevision')
+        ? Array.isArray(s.upserted) && Array.isArray(s.removed) : Array.isArray(s.cards)))
+    throw new Error('Incompatible PlayerBridge state or ticket. No action submitted.');
+  if (version === 3 && (s.revision !== Number(ticket[2]) || typeof s.chainKnown !== 'boolean' ||
+      !Array.isArray(s.chain) || !Array.isArray(s.events) || !Number.isSafeInteger(s.eventSeq) ||
+      typeof s.priority?.mine !== 'boolean'))
+    throw new Error('Incomplete PlayerBridge v3 state. Check revision, chain, events and priority.');
+  return s;
+}
+
 function eventKey({ type, controller = null, code = null }) {
   return JSON.stringify([type, controller, code]);
 }
@@ -10,7 +27,7 @@ function signature(value) {
 }
 
 export function planTransition(previous, current, choice) {
-  if (!(previous.bridgeVersion >= 3 && current.bridgeVersion >= 3)) return ['bridgeVersion'];
+  if (previous.bridgeVersion !== 3 || current.bridgeVersion !== 3) return ['bridgeVersion'];
   const expect = choice.expect ?? {};
   const changes = [];
   const pass = current.message === 'SelectChain' && /^ButtonCancel(?: |$)/.test(choice.action);

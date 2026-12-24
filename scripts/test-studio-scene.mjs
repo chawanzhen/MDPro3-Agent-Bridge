@@ -1,6 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { normalize, put, parseYdk, zoneIssue } from '../headless/studio/scene.mjs';
+import { parseSections } from '../headless/studio/ydk.mjs';
+
+test('strict YDK sections and unsigned card codes', () => {
+  for (const text of ['', '#main\nabc\n123', '4294967297', '0', '1\n!side\nbad', '1\n#extra\n#main\n2']) {
+    assert.throws(() => parseSections(text));
+  }
+  assert.deepEqual(parseSections('\ufeff#main\n1\n#extra\n3\n!side\n2\n#pickup\n99'),
+    { deck: [1], extra: [3], side: [2] });
+});
 
 const cards = new Map([
   [1, '龙', 17], [2, '龙', 17], [3, '黑洞', 2], [4, '场地', 0x80002],

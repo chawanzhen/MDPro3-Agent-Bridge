@@ -1,5 +1,7 @@
 """Prepare local MDPro3 data for the bridge. No downloads or client writes."""
 import argparse
+import hashlib
+import json
 import os
 import re
 import shutil
@@ -12,6 +14,8 @@ from contextlib import closing
 from pathlib import Path
 
 from session import GAME, RUNTIME
+from compatibility import sources, require_current, check_inventory
+from local_paths import reserved_name
 
 CARDS = 'Data/locales/zh-CN/cards.cdb'
 PLUGINS = 'MDPro3_Data/Plugins/x86_64'
@@ -25,10 +29,11 @@ def required(root, names):
 
 
 def check_client(game):
-    required(game, ['Data/locales/zh-CN/strings.conf',f'{PLUGINS}/ocgcore.dll',f'{PLUGINS}/ygoserver.dll'])
+    required(game, ['Data/locales/zh-CN/strings.conf',f'{PLUGINS}/ocgcore.dll'])
 
 
 def check_runtime(root):
+    check_inventory(root)
     required(root, [CARDS,'cards.cdb','lflist.conf','Data/lflist_merged.conf',
                     'script/constant.lua','script/utility.lua','script/procedure.lua'])
     for name in ('Expansions','specials','replay'):
@@ -42,19 +47,24 @@ def check_runtime(root):
     return f'主卡库 {count} 张，卡片脚本 {scripts} 份'
 
 
-def unpack(archive, root, expansion=False):
+def unpack(archive, root, expansion=False, manifest=None):
     # Extract only the flat files read by the engine, never arbitrary archive paths.
     with zipfile.ZipFile(archive) as bundle:
         for entry in bundle.infolist():
             name = entry.filename
             if SCRIPTS.fullmatch(name):
                 target = root/name
-            elif expansion and re.fullmatch(r'[\w.-]+\.cdb',name) and not Path(name).is_reserved():
+            elif expansion and re.fullmatch(r'[\w.-]+\.cdb',name) and not reserved_name(name):
                 target = root/'Expansions'/name
             else:
                 continue
             with bundle.open(entry) as src, target.open('wb') as dst:
-                shutil.copyfileobj(src,dst)
+                checksum = hashlib.sha256()
+                while chunk := src.read(1024*1024):
+                    checksum.update(chunk)
+                    dst.write(chunk)
+                if manifest is not None:
+                    manifest[target.relative_to(root).as_posix()] = [entry.file_size,checksum.hexdigest()]
 
 
 def prepare(game, root):
@@ -71,11 +81,15 @@ def prepare(game, root):
         for name, alias in [(CARDS,'cards.cdb'),('Data/lflist_merged.conf','lflist.conf')]:
             shutil.copyfile(game/name,stage/name)
             shutil.copyfile(stage/name,stage/alias)
-        unpack(game/'Data/script.zip',stage)
+        original = sources(game)
+        manifest = {}
+        unpack(game/'Data/script.zip',stage,manifest=manifest)
         for pack in sorted((game/'Expansions').glob('*.ypk')):
-            unpack(pack,stage,expansion=True)
+            unpack(pack,stage,expansion=True,manifest=manifest)
         for db in sorted((game/'Expansions').glob('*.cdb')):
             shutil.copyfile(db,stage/'Expansions'/db.name)
+            name = 'Expansions/'+db.name
+            manifest[name] = [db.stat().st_size,original[name]]
         for name in ('Decks/AI_Albaz.ydk','Decks/AI_Exosister.ydk',
                      'Dialogs/MadameVerre.zh-CN.json','Dialogs/Universal.zh-CN.json'):
             source = game/'Data/Windbot'/name
@@ -83,7 +97,10 @@ def prepare(game, root):
                 dest = stage/'Data/Windbot'/name
                 dest.parent.mkdir(parents=True,exist_ok=True)
                 shutil.copyfile(source,dest)
+        (stage/'inventory.json').write_text(json.dumps(manifest),encoding='utf8')
         summary = check_runtime(stage)
+        (stage/'sources.json').write_text(json.dumps(original,indent=2),encoding='utf8')
+        require_current(game,stage,full=False)
         stage.rename(root)
         return summary
 
@@ -97,6 +114,8 @@ if __name__=='__main__':
     print(f'客户端 {GAME}\n运行目录 {RUNTIME}',flush=True)
     try:
         check_client(GAME)
+        if args.check:
+            require_current(GAME,RUNTIME)
         print(check_runtime(RUNTIME) if args.check else prepare(GAME,RUNTIME))
     except (OSError,ValueError,sqlite3.Error,zipfile.BadZipFile) as exc:
         parser.error(str(exc))

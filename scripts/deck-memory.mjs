@@ -1,5 +1,6 @@
 // Offline, per-player coaching notes. No dependency on a duel, client or model API.
 import fs from 'node:fs';
+import { parseSections } from '../headless/studio/ydk.mjs';
 import path from 'node:path';
 import { homedir } from 'node:os';
 import { parseArgs } from 'node:util';
@@ -62,8 +63,8 @@ function scope({ deck, rules, side }) {
   check(deck?.toLowerCase().endsWith('.ydk') && text(rules, 80) && ['first', 'second'].includes(side),
     '请指定本席 --deck 牌表、--rules 版本和 --side first 或 second');
   const bytes = fs.readFileSync(deck);
-  const main = bytes.toString('utf8').split(/^\s*(?:#extra|!side|#pickup)\s*$/m, 1)[0];
-  check(/^\s*[1-9]\d*\s*$/m.test(main), '未找到 YDK 主卡组');
+  check(bytes.length <= 1024 * 1024, '牌表不能超过 1 MB');
+  parseSections(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
   return { deck_sha256: createHash('sha256').update(bytes).digest('hex'), rules: rules.trim(), side };
 }
 

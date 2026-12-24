@@ -111,7 +111,7 @@ public class PlayerControl : MonoBehaviour
     private static bool Visible(GameCard card)
     {
         var p = card.p;
-        return p.controller == 0 || (p.location is 4 or 8 or 16 or 32 && (p.position & 5) != 0);
+        return DuelView.Visible((int)p.controller, (int)p.location, p.position);
     }
 
     public void Awake()
@@ -177,7 +177,13 @@ public class PlayerControl : MonoBehaviour
         {
             var role = args.GetProperty("role").GetString();
             if (role == "inspect")
-                return new { role = localRoomRole, seat = RoomServant.SelfType, host = RoomServant.IsHost };
+            {
+                bool inDuel = game?.ocgcore != null && game.currentServant == game.ocgcore &&
+                    !OcgCore.isObserver && OcgCore.condition.ToString() == "Duel" && OcgCore.turns > 0;
+                int? nativeSelf = inDuel ? OcgCore.playerType & 15 : null;
+                return new { role = localRoomRole, seat = RoomServant.SelfType, host = RoomServant.IsHost,
+                    nativeSelf, localSelf = nativeSelf.HasValue ? (int?)OcgCore.LocalPlayer(nativeSelf.Value) : null };
+            }
             if (role != "host" && role != "guest") throw new InvalidOperationException("Expected host or guest.");
             if (game == null || game.currentServant != game.menu)
                 throw new InvalidOperationException("Open the MDPro3 main menu first.");
@@ -251,6 +257,7 @@ public class PlayerControl : MonoBehaviour
                 var p = c.p;
                 if (p.location != 2 && p.location != 4 && p.location != 8 && p.location != 16 && p.location != 32) continue;
                 bool known = Visible(c);
+                if (!known) uids.Remove(c.Pointer);
                 var data = known ? c.GetData() : null;
                 cards.Add(new BridgeCard(data != null && data.Id > 0 ? Uid(c) : null,
                     (int)p.controller, (int)p.location, (int)p.sequence, p.position,
@@ -282,7 +289,8 @@ public class PlayerControl : MonoBehaviour
                     foreach (var button in c.buttons)
                     foreach (int response in button.response)
                     {
-                        var label = $"{button.type} {(Visible(c) ? c.GetData()?.Name ?? "未知" : "未知")} [{c.p.location}/{c.p.sequence}]";
+                        var location = c.p.location is 1 or 64 ? $"{c.p.location}/-" : $"{c.p.location}/{c.p.sequence}";
+                        var label = $"{button.type} {(Visible(c) ? c.GetData()?.Name ?? "未知" : "未知")} [{location}]";
                         foreach (var effect in c.effects)
                             if (Visible(c) && button.type == ButtonType.Activate && effect.ptr == response) label += " " + effect.desc;
                         anchors[moves.Count] = c;
@@ -442,9 +450,9 @@ public class PlayerControl : MonoBehaviour
         bool mine = playing && labels.Length != 0;
         bool chainPrompt = message == "SelectChain";
         var last = chainKnown && chainPrompt ? observed.Chain.LastOrDefault() : null;
-        string respondTo = last == null ? null : last.Controller == 0 ? "self" : "opponent";
+        string respondTo = last == null ? null : last.Controller == DuelView.Self ? "self" : "opponent";
         string windowClass = !mine ? null : !chainPrompt ? "prompt" : !chainKnown ? "unknown" :
-            last == null ? "priority" : last.Controller == 0 ? "prompt" : "response";
+            last == null ? "priority" : last.Controller == DuelView.Self ? "prompt" : "response";
         uint? timing = null;
         var packet = playing && chainPrompt ? core.messageDispatcher?.lastPackage : null;
         if (packet != null && packet.Function == 16)
@@ -456,8 +464,8 @@ public class PlayerControl : MonoBehaviour
         var timer = playing ? core.DuelBGManager?.timerHandler : null;
         int? limit = playing ? Math.Max(OcgCore.timeLimit, timer?.timeLimit ?? 0) : null;
         limit = limit > 0 ? limit * 1000 : null;
-        int? timeLeft = timer != null && timer.duelStart && !timer.duelEnd && timer.Player == 0 && limit.HasValue
-            ? Math.Max(0, timer.Time) * 1000 : null;
+        int? timeLeft = timer != null && timer.duelStart && !timer.duelEnd
+            ? DuelView.RemainingMs(timer.Player, timer.Time, limit) : null;
         long? turnElapsed = playing && observed.TurnAt is { } started
             ? Math.Max(0, (long)(DateTimeOffset.UtcNow - started).TotalMilliseconds) : null;
 

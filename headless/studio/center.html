@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>管理中心 · MDPro3 Agent Bridge</title>
+<link rel="stylesheet" href="center.css">
+<link rel="stylesheet" href="lobby.css">
+<script type="module" src="center.mjs"></script>
+</head>
+<body>
+<aside>
+  <div class="brand"><svg viewBox="0 0 36 38" aria-hidden="true"><path d="M18 2 34 11 18 20 2 11Z M2 18 18 27 34 18 M2 25 18 34 34 25"/><path d="M18 8 23 11 18 14 13 11Z"/></svg><div>MDPro3<small>AGENT BRIDGE</small></div></div>
+  <nav aria-label="管理中心"></nav>
+  <div class="version">Windows x64　·　1.0 RC5</div>
+</aside>
+<main>
+  <header><h1>管理中心</h1><span id="state" role="status">连接中</span><button id="refresh">刷新</button></header>
+  <p id="notice" role="alert" hidden></p>
+  <div id="page" aria-busy="true">正在读取本机数据…</div>
+</main>
+<template id="welcome">
+  <section class="hero">
+    <svg viewBox="0 0 410 244" aria-hidden="true">
+      <defs>
+        <linearGradient id="card" x2="1" y2="1"><stop stop-color="#227d76"/><stop offset="1" stop-color="#0c222e"/></linearGradient>
+        <g id="back"><rect width="112" height="159" rx="8" fill="url(#card)" stroke="#92dbc8" stroke-width="2"/>
+          <rect x="6" y="6" width="100" height="147" rx="4" stroke="#9ddac7" fill="none"/>
+          <path d="M56 13 101 80 56 146 11 80Z M56 21 96 80 56 138 16 80Z M12 14 100 146 M100 14 12 146" stroke="#80cab8" fill="none"/>
+          <circle cx="56" cy="80" r="34" fill="#103737" stroke="#e7ce91"/>
+          <path d="M56 34 64 70 86 80 64 88 56 126 48 88 26 80 48 70Z" fill="#eece87"/>
+          <path d="M56 57 62 80 56 103 50 80Z" fill="#206e69"/>
+          <path d="m56 8 4 4-4 4-4-4Z M56 142l4 4-4 4-4-4Z" fill="#eece87"/>
+        </g>
+      </defs>
+      <g fill="none" stroke="#70e5c3" opacity=".23"><circle cx="212" cy="122" r="143"/><circle cx="212" cy="122" r="133"/><path d="M212 -66 400 122 212 310 24 122Z M0 122H410 M212 0V244"/></g>
+      <use href="#back" transform="translate(66 82) rotate(-23)" opacity=".68"/>
+      <use href="#back" transform="translate(235 32) rotate(21)" opacity=".78"/>
+      <use href="#back" transform="translate(141 30) rotate(-5) scale(1.16)"/>
+      <path fill="#ffe5a7" d="M87 23l3 12 11 3-11 3-3 12-3-12-11-3 11-3ZM337 147l3 14 14 3-14 3-3 14-3-14-14-3 14-3ZM302 18l2 7 7 2-7 2-2 7-2-7-7-2 7-2Z"/>
+    </svg>
+    <div><h2>今天想怎么打？</h2><p>邀请两位 AI 对战，或摆好场面去 MDPro3 演示。</p>
+      <div class="actions"><button class="primary" data-go="rooms">进入对战大厅</button><button data-scene="blank">新建教学局</button><button data-scene="黑洞与神之宣告">打开教学示例</button></div>
+    </div>
+  </section>
+</template>
+</body>
+</html>

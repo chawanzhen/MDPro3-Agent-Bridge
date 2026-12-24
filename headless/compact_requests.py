@@ -40,14 +40,20 @@ def view_digest(base):
     return hashlib.sha256(json.dumps(base,ensure_ascii=False,sort_keys=True).encode()).hexdigest()
 
 
-def delta_view(view, state, base, after):
+def delta_view(view, state, base, after, *, stream=False):
     current = state['current']
     if (not isinstance(base,dict) or base.get('id') != after or after >= view['id']
             or base.get('pid') != state.get('pid') or base.get('player') != state.get('player')
             or base.get('turn') != current.get('turn') or state.get('previous_digest') != view_digest(base)
-            or view.get('kind') not in (10,11,16,18,19) or view.get('plan_stopped')
+            or view.get('plan_stopped')
             or len(current.get('chain',[])) > 1 or current.get('targets')):
         return {**view,'mode':'full'}
+    if view.get('kind') not in (10,11,16,18,19):
+        # For selection and confirmation, only reuse an identical board and history.
+        if (not stream or view.get('kind') not in (12,13,15,26)
+                or any(link.startswith('敌:') for link in current.get('chain',[]))
+                or base['cards']!=current['cards'] or base['recent']!=current['recent']):
+            return {**view,'mode':'full'}
     old, new = base['cards'], current['cards']
     changes = {key:value for key,value in new.items() if old.get(key) != value}
     changes.update({key:None for key in old if key not in new})

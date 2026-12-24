@@ -1,0 +1,60 @@
+#lobby{overflow-wrap:anywhere}
+#lobby .intro{display:flex;align-items:baseline;flex-wrap:wrap;gap:6px 22px;margin-bottom:20px}
+#lobby h2{font-size:20px}
+#create,.match{background:var(--panel);border:1px solid var(--line);border-radius:16px;overflow:hidden;margin-bottom:16px}
+.room-name,.confirm,.room-top,.seat-title{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+.room-name,.confirm,.room-top,.match>p{padding:18px clamp(16px,2vw,30px)}
+.room-name label{font-weight:600}
+.room-name span{font-size:14px;color:var(--dim);margin-left:auto}
+.matchup{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-block:1px solid var(--line)}
+.duelist{--seat:#81c3ff;background:#142332;color:var(--seat);padding:20px clamp(16px,2vw,30px) 24px}
+.duelist+.duelist{--seat:#ffd193;background:#272321}
+.seat-title{justify-content:space-between;min-height:44px}
+.seat-title h3{font-size:19px}
+.first,.risk{display:flex;align-items:center;gap:10px;cursor:pointer;color:var(--fg);min-height:44px}
+#lobby input[type=radio],#lobby input[type=checkbox]{min-height:0;width:20px;height:20px;padding:0;margin:0;accent-color:var(--seat,var(--mint));flex:none}
+#lobby select{width:100%;color:var(--fg);font-size:18px;font-weight:600;padding:11px 14px;background:#101720;margin:12px 0 16px}
+#lobby .drop{width:100%;background:transparent;color:var(--seat);border:1px dashed currentColor;min-height:86px;white-space:normal;padding:13px}
+.drop span{min-width:0;overflow-wrap:anywhere}
+#lobby .drop:hover,#lobby .drop.hover{background:#ffffff0b;border-style:solid}
+.report{margin-top:11px;color:#c5d1dc;font-size:14px}
+.problem,#offline,#lobby-error{color:#ffb698}
+#lobby [role]:not(:empty){margin:14px 0}
+#lobby-info,.local{color:var(--mint)}
+.confirm{justify-content:space-between;gap:12px;padding-bottom:10px}
+.risk{flex:1 1 320px;color:#ffe0a8}
+#hint{font-size:14px;padding:0 clamp(16px,2vw,30px) 20px}
+#lobby .primary{min-height:48px;padding-inline:28px;font-weight:700}
+#lobby [type=submit]{min-width:172px}
+.match .room-top{justify-content:space-between;padding-bottom:0}
+.match>p{padding-top:7px}
+.match .duelist p{color:#d0dbe5;margin:8px 0 15px}
+.match [data-cancel]{margin:16px 24px}
+.match .chain{padding-top:18px}
+.zone{display:flex;gap:13px;font-size:15px;color:var(--fg);line-height:1.6;padding:8px 0;border-bottom:1px solid #ffffff14}
+.zone small{min-width:56px;color:var(--seat)}
+.match .confirm{padding-bottom:18px}
+.first:has(:checked){color:var(--seat);font-weight:700}
+#copy{display:block;min-height:140px;width:100%;font:inherit;padding:14px;background:var(--panel);color:var(--fg)}
+#others h2{margin-bottom:12px}
+@media(max-width:1050px){.room-name span{margin-left:0}.room-name input{flex:1;min-width:150px}}
+@media(max-width:680px){
+  .matchup{grid-template-columns:minmax(0,1fr)}
+  .duelist{padding:10px 16px 16px}
+  #lobby .drop{min-height:55px}
+  #lobby select{margin:6px 0 10px}
+  #lobby .primary{width:100%;padding-inline:10px;white-space:normal}
+  #lobby .intro{margin-bottom:15px}
+  .room-name,.confirm{padding-block:12px}
+  .room-name span{width:100%}
+  #lobby .note{font-size:14px}
+  nav{display:flex;overflow:auto;gap:4px;padding-bottom:4px}
+  nav button{flex-shrink:0}
+  nav button{justify-content:flex-start;font-size:14px;padding-inline:8px}
+  aside{padding:10px}
+  .brand{padding-bottom:10px}
+  .brand small{display:none}
+  #state{font-size:12px}
+  header{gap:6px}
+  h1{font-size:18px}
+}

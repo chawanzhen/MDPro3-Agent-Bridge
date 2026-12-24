@@ -1,5 +1,5 @@
 param(
-    [Parameter(Position=0)][ValidateSet('state','act','solo','step','wait','speed','plan')][string]$Operation = 'state',
+    [Parameter(Position=0)][ValidateSet('state','probe','act','solo','step','wait','speed','plan')][string]$Operation = 'state',
     [string]$Ticket,
     [int]$Index = -1,
     [string]$Deck,
@@ -9,9 +9,14 @@ param(
     [ValidateRange(1,16)][int]$Speed = 1
 )
 $ErrorActionPreference = 'Stop'
-$root = if ([string]::IsNullOrWhiteSpace($env:MDPRO3_GAME_DIR)) {
+$settings = Join-Path $PSScriptRoot '../headless/local-settings.json'
+$root = if (![string]::IsNullOrWhiteSpace($env:MDPRO3_GAME_DIR)) {
+    $env:MDPRO3_GAME_DIR.Trim()
+} elseif (Test-Path -LiteralPath $settings -PathType Leaf) {
+    (Get-Content -LiteralPath $settings -Raw -Encoding UTF8 | ConvertFrom-Json).game
+} else {
     Join-Path $PSScriptRoot '../MDPro3-1.4.9.2-Test'
-} else { $env:MDPRO3_GAME_DIR.Trim() }
+}
 $gameDir = (Resolve-Path -LiteralPath $root).Path
 $gameExe = Join-Path $gameDir 'MDPro3.exe'
 $instances = @(Get-Process -Name MDPro3 -ErrorAction SilentlyContinue | Where-Object Path -eq $gameExe)
@@ -34,6 +39,34 @@ if ($Operation -in 'step','wait','speed','plan') {
     return
 }
 if ($Operation -eq 'solo' -and !$Deck) { throw 'solo requires -Deck (deck filename without .ydk).' }
+if ($Operation -in 'probe','act','solo') {
+    $snapshot = & $PSCommandPath state | ConvertFrom-Json
+    $version = $snapshot.bridgeVersion
+    if ($snapshot.PSObject.Properties['bridgeVersion'] -and
+        (($version -isnot [int] -and $version -isnot [long]) -or $version -notin 1,2,3)) {
+        throw 'Unsupported PlayerBridge bridgeVersion. Check the client and plugin before acting.'
+    }
+    if ($snapshot.ticket -isnot [string] -or $snapshot.ticket -cnotmatch '^[0-9a-f]{32}-([0-9]+)$' -or $snapshot.playing -isnot [bool] -or
+        $snapshot.scene -isnot [string] -or $snapshot.actions -isnot [array] -or $snapshot.cards -isnot [array] -or
+        @($snapshot.actions | Where-Object { $_ -isnot [string] }).Count) {
+        throw 'Incompatible PlayerBridge state or ticket. No action submitted.'
+    }
+    if ($version -eq 3 -and (($snapshot.revision -isnot [int] -and $snapshot.revision -isnot [long]) -or
+        $snapshot.revision -ne [long]$Matches[1] -or $snapshot.chainKnown -isnot [bool] -or
+        $snapshot.chain -isnot [array] -or $snapshot.events -isnot [array] -or $snapshot.priority.mine -isnot [bool] -or
+        ($snapshot.eventSeq -isnot [int] -and $snapshot.eventSeq -isnot [long]))) {
+        throw 'Incomplete PlayerBridge v3 state. Check revision, chain, events and priority.'
+    }
+    if ($Operation -eq 'probe') {
+        [ordered]@{ bridgeVersion = $version; scene = $snapshot.scene; playing = $snapshot.playing
+            protocol = if ($version -eq 3) { 'v3' } else { 'legacy-single' }
+            plans = ($version -eq 3) } | ConvertTo-Json
+        return
+    }
+    if ($Operation -eq 'act' -and ($snapshot.ticket -cne $Ticket -or $Index -ge $snapshot.actions.Count)) {
+        throw 'Decision changed. Read state again.'
+    }
+}
 $deadline = [DateTimeOffset]::UtcNow.AddSeconds(10)
 $argsJson = @{ op = $Operation; ticket = $Ticket; index = $Index; deck = $Deck; normalBot = [bool]$NormalBot; expires = $deadline.ToUnixTimeMilliseconds() } | ConvertTo-Json -Compress
 $prefix = Join-Path $folder ([guid]::NewGuid().ToString('N'))

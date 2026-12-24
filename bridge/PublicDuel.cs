@@ -2,6 +2,19 @@ using System.Buffers.Binary;
 
 namespace PlayerBridge;
 
+// GPS and TimerHandler already use local coordinates. Only raw engine packets
+// go through OcgCore.LocalPlayer. RoomServant.SelfType is a lobby seat.
+internal static class DuelView
+{
+    public const int Self = 0;
+
+    public static bool Visible(int side, int zone, int position) =>
+        side == Self || (side == 1 && zone is 4 or 8 or 16 or 32 && position is 1 or 4 or 5);
+
+    public static int? RemainingMs(int player, int seconds, int? limitMs) =>
+        player == Self && limitMs.HasValue ? Math.Max(0, seconds) * 1000 : null;
+}
+
 internal sealed class PublicPlace
 {
     public int side { get; }

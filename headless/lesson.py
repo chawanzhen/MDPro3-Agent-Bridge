@@ -311,6 +311,11 @@ def main():
     elif args.cmd=='finish':
         result = finish(args.path)
     else:
+        from session import GAME, RUNTIME
+        from compatibility import require_current
+        from setup_runtime import check_runtime
+        require_current(GAME,RUNTIME,full=False)
+        check_runtime(RUNTIME)
         core = Core(saved_scene(args.path) if args.cmd=='restart' else read_scene(args.path))
         if args.cmd=='check':
             with core.duel():

@@ -9,6 +9,7 @@
 """
 import argparse
 import json
+import os
 import secrets
 import sys
 import tempfile
@@ -16,13 +17,14 @@ import time
 from pathlib import Path
 
 from compact_requests import delta_view, view_base
+from local_paths import reserved_name
 
 BASE = Path(__file__).resolve().parent
 ROOMS = BASE/'rooms'
 
 
 def named_room(name):
-    if (not 1 <= len(name) <= 60 or name.strip() != name or Path(name).is_reserved()
+    if (not 1 <= len(name) <= 60 or name.strip() != name or reserved_name(name)
             or any(not c.isalnum() and c not in ' _-·' for c in name)):
         raise ValueError('请使用 1 至 60 个中英文、数字、空格、下划线、连字符或间隔号作为房名')
     path = ROOMS/name
@@ -140,7 +142,7 @@ def compact(state):
         view['player'] = state['player']
     if choices:
         view['choices'] = [f'[{index}] {label}' for index, label in enumerate(choices)]
-    for key in ('min', 'max', 'multiselect', 'already', 'place_count', 'place_card', 'hint_id', 'effect_id', 'summon',
+    for key in ('auth', 'min', 'max', 'multiselect', 'already', 'place_count', 'place_card', 'hint_id', 'effect_id', 'summon',
                 'timing', 'effect_ids', 'key_count', 'pass_options', 'attack_ref', 'question', 'finishable', 'cancelable',
                 'opened_ms', 'opened_utc_ms', 'engine_advance_ms', 'declare'):
         if key in decision:
@@ -198,6 +200,13 @@ def main():
     out = args.room or args.join or (BASE / args.run_name).resolve()
     if args.watch:
         return watch(out,args.follow)
+    bound = os.environ.get('MDPRO3_SEAT_DIR')
+    if bound is not None:
+        seat = Path(bound)
+        target = out / args.seat if args.seat else out
+        if (not seat.is_absolute() or seat.name.lower() not in ('gpt','deepseek','gemini')
+                or seat.is_symlink() or seat.is_junction() or target.resolve()!=seat.resolve()):
+            parser.error('当前终端已绑定其他房间或席位，请核对 MDPRO3_SEAT_DIR')
     if args.join:
         if not args.seat or args.answer is not None or args.answer_file:
             parser.error('--join 须指定 --seat，不能同时提交决策')
@@ -218,6 +227,8 @@ def main():
         room = read_json(out/'room.json')
         if not room or args.seat not in room.get('controllers', {}):
             raise SystemExit('请在房间目录用 --seat 指定本局的参赛者')
+        if (out / args.seat).is_symlink() or (out / args.seat).is_junction():
+            raise SystemExit('席位目录不可重定向')
         out = out / args.seat
     elif args.ready:
         raise SystemExit('--ready 仅用于双席房间')
@@ -289,7 +300,7 @@ def parse_answer(raw):
     return payload
 
 
-def submit(out, room, payload):
+def submit(out, room, payload, *, stream_cache=None):
     if not isinstance(payload.get('reason'), str) or not payload['reason'].strip():
         raise ValueError('提交必须带 reason')
     state = read_json(out / 'state.json', {})
@@ -300,7 +311,17 @@ def submit(out, room, payload):
     if room and (read_json(out.parent/'room.json',{}).get('phase') != 'playing'
                  or out.name.lower() != state.get('player','').lower()):
         raise ValueError('席位或房间状态不匹配')
-    if (read_at := first_read(out, current)) is not None:
+    if 'follow' in payload and current.get('kind') not in (10,11,15,18):
+        raise ValueError('本题不能追加 follow，请重新判断当前选项')
+    if 'materials' in payload and 'materials' not in current.get('auth',{}):
+        raise ValueError('本题未开放联合选择，请逐张判断')
+    if stream_cache is not None:
+        if stream_cache['decision'] != current or stream_cache['base'] != view_base(state):
+            raise ValueError('本席窗口已变化，请重读')
+        read_at = stream_cache['read_at']
+    else:
+        read_at = first_read(out, current)
+    if read_at is not None:
         payload['read_utc_ms'] = read_at
     submitted = time.time_ns() // 1_000_000
     payload['submitted_utc_ms'] = submitted
@@ -311,7 +332,7 @@ def submit(out, room, payload):
     return submitted
 
 
-def next_window(out, room, after, delta, wait, submitted):
+def next_window(out, room, after, delta, wait, submitted, *, stream_cache=None):
     start = time.monotonic()
     deadline = start + wait
     while True:
@@ -329,9 +350,12 @@ def next_window(out, room, after, delta, wait, submitted):
                 if warning.get('id') == decision['id']:
                     view['warning'] = warning
                 if delta:
-                    cached = read_json(out/'read.json')
-                    view = delta_view(view,state,cached.get('base') if isinstance(cached,dict) else None,after)
+                    cached = stream_cache if stream_cache is not None else read_json(out/'read.json')
+                    view = delta_view(view,state,cached.get('base') if isinstance(cached,dict) else None,
+                                      after,stream=stream_cache is not None)
                 view['read_utc_ms'] = first_read(out, decision, state=state)
+                if stream_cache is not None:
+                    stream_cache.update(base=view_base(state),decision=decision,read_at=view['read_utc_ms'])
                 return view
         if state and (state.get('decision') or {}).get('id') == after:
             error = read_json(out / 'choice-error.json', {})
@@ -345,10 +369,11 @@ def next_window(out, room, after, delta, wait, submitted):
 
 
 def stream(out, room, after):
-    # A reply must refer to a prompt this process has actually printed.
+    # Bind deltas to this seat and process. Reconnect starts with a full view.
+    cache = {}
     submitted = error = None
     while True:
-        view = next_window(out,room,after,True,float('inf'),submitted)
+        view = next_window(out,room,after,True,float('inf'),submitted,stream_cache=cache)
         if 'choice_error' in view:
             error = view['choice_error']
             after, submitted = -1, None
@@ -379,7 +404,7 @@ def stream(out, room, after):
             payload.update(stream_output_utc_ms=output_at,stream_input_utc_ms=input_at)
             if terminal(out,room):
                 continue
-            submitted = submit(out,room,payload)
+            submitted = submit(out,room,payload,stream_cache=cache)
             after = view['id']
         except ValueError as exc:
             error = {'error':str(exc),'prompt_id':view['id']}

@@ -1,8 +1,10 @@
 """Execute only the short follow-ups authorized by a live-file controller."""
 from collections import deque
+from copy import deepcopy
 import re
 
 from conditional_decisions import matches, same_deck_copies
+from special_prompts import checked_indices
 
 
 PASS = '不连锁'
@@ -74,6 +76,88 @@ def matches_context(step, prompt, chain):
             return text(step['hint']) and step['hint'] == prompt.get('hint_alias')
         return 'hint_id' in step
     return True
+
+
+def material_start(p, state, me, names):
+    # 504 is the initial send-to-grave selection. Never inherit a hint from a previous batch.
+    if (p['kind'] != 26 or p.get('hint_id') != 504 or p['already'] or state['targets']
+            or any(not link.startswith('我:') for link in state['chain'])):
+        return False
+    raw, count = p['raw'], len(p['choices'])
+    if (count < 3 or len(raw) != 8+8*count or raw[:7] != bytes((26,me,0,0,3,3,count))
+            or raw[-1] != 0 or any(UNKNOWN_CARD.search(label) for label in p['choices'])):
+        return False
+    slots = set()
+    for i in range(7, len(raw)-1, 8):
+        slot = raw[i+4:i+7]
+        if (slot[0] != me or slot[1] not in (2,4,8) or slot in slots
+                or int.from_bytes(raw[i:i+4],'little') not in names):
+            return False
+        slots.add(slot)
+    return True
+
+
+class MaterialFollow:
+    """Bind three explicit picks to one uninterrupted native selection."""
+    def __init__(self, seat, command):
+        p = seat.pending
+        self.state = deepcopy(seat.public_state())
+        indices = checked_indices(command['materials'],len(p['choices']))
+        if len(indices) != 3 or not material_start(p,self.state,seat.me,seat.names):
+            raise ValueError('仅限本题开放的三素材联合选择，请按顺序指定三个不同的候选编号')
+        self.reason = command['reason']
+        raw = p['raw']
+        self.remaining = [raw[i:i+8] for i in range(7,len(raw)-1,8)]
+        self.steps = deque(self.remaining[i] for i in indices)
+        self.picked = [self.steps.popleft()]
+        self.remaining.pop(indices[0])
+
+    def observe(self, packet, me):
+        return False
+
+    def choose(self, prompt, state, me):
+        raw = prompt['raw']
+        prefix = (bytes((26,me,0,0,3,3,len(self.remaining))) + b''.join(self.remaining)
+                  + bytes((len(self.picked),)))
+        if (state != self.state or prompt.get('hint_id') is not None or not raw.startswith(prefix)
+                or len(raw) != len(prefix)+8*len(self.picked)
+                or sorted(raw[i:i+8] for i in range(len(prefix),len(raw),8)) != sorted(self.picked)):
+            return None
+        pick = self.steps.popleft()
+        index = self.remaining.index(pick)
+        self.picked.append(self.remaining.pop(index))
+        return {'choice':index,'reason':self.reason,
+                'plan_step':{'kind':26,'label':prompt['choices'][index],'ordinal':len(self.picked)}}
+
+
+def authorization_hints(seat):
+    p = seat.pending
+    k, choices = p['kind'], p['choices']
+    if k == 26 and material_start(p,seat.public_state(),seat.me,seat.names):
+        return {'materials':'可按首题编号提交三张有序素材，替代 choice'}
+    if k == 16 and p.get('pass_options'):
+        return {'pass_next':'仅在本次不连锁时可选一条 pass_options'}
+    if k == 19:
+        return {'current_only':True}
+    if k == 18 and p.get('place_card') and p['place_count']==1 and all(x.startswith('我M') for x in choices):
+        return {'follow':{'card':p['place_card'],'step':'<攻/守/里守>'}}
+    if k == 15 and p.get('hint_id')==509 and p['min']==p['max']==1 and p['raw'][1]==seat.me:
+        allowed = [i for i,(label,reply) in enumerate(p['options'])
+                   if len(reply)==2 and '@我' in label and not UNKNOWN_CARD.search(label)
+                   and int.from_bytes(p['raw'][6+8*reply[1]:10+8*reply[1]],'little') in seat.names]
+        if allowed:
+            return {'on':allowed,'follow':{'card':'<所选卡名@我方卡位>','step':'<已决定的落点及可选攻守>'}}
+    if (k == 10 and p.get('attack_ref') and not seat.chain and not seat.targets
+            and not any(side!=seat.me and zone==4 for side,zone,_ in seat.field)):
+        allowed = [i for i,label in enumerate(choices) if label.startswith('攻击 ') and label.endswith(' 可直击')
+                   and seat.action_codes[i] in seat.names and not UNKNOWN_CARD.search(label)]
+        if allowed:
+            return {'on':allowed,'attack_pass':'仅已决定直击并放行时，按 attack_ref 指定时点'}
+    if k == 11 and p['raw'][1]==seat.me and not seat.targets and not any(link.startswith('敌:') for link in seat.chain):
+        allowed = [i for i,label in enumerate(choices) if label.startswith(('通召 ','特召 ','盖怪 ','盖魔陷 '))
+                   and seat.action_codes[i] in seat.names and not UNKNOWN_CARD.search(label)]
+        if allowed:
+            return {'on':allowed,'follow':'<已决定的落点及可选攻守>'}
 
 
 class ActionFollow:

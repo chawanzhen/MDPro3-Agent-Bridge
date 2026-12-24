@@ -1,0 +1,76 @@
+*{box-sizing:border-box}
+:root{color-scheme:dark;--bg:#0c1118;--panel:#131c26;--line:#273540;--fg:#edf4f8;--dim:#a3b4c3;--mint:#71e8c7}
+body{margin:0;display:grid;grid-template-columns:226px minmax(0,1fr);min-height:100vh;color:var(--fg);background:var(--bg);font:15px/1.6 "Segoe UI","Microsoft YaHei UI",sans-serif}
+button,input,select{font:inherit;color:inherit;border:1px solid #394c5c;border-radius:9px;background:#1d2b39;padding:9px 17px;min-height:44px;max-width:100%}
+#deck-result{overflow-wrap:anywhere}
+button{cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:10px;transition:background .15s;white-space:nowrap}
+button:hover{background:#2b4050}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--mint);outline-offset:3px}
+button:disabled{opacity:.55;cursor:not-allowed}
+[hidden]{display:none!important}
+select:focus-visible{outline:3px solid var(--mint);outline-offset:3px}
+@media(prefers-reduced-motion:reduce){button{transition:none}}
+button.primary{color:#092820;background:var(--mint);font-weight:700;border-color:transparent}
+button.primary:hover{background:#9af9da}
+button.link{border:0;background:transparent;color:var(--mint);padding:6px}
+button.link:hover{text-decoration:underline}
+aside{display:flex;flex-direction:column;background:#101720;border-right:1px solid var(--line);padding:34px 16px;position:sticky;top:0;height:100vh;overflow:auto}
+.brand{display:flex;align-items:center;gap:12px;font:700 22px/1.2 "Segoe UI",sans-serif;padding:0 13px 38px}
+.brand svg,button svg,.symbol svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round;flex:none}
+.brand svg{color:var(--mint);width:38px;height:40px;stroke-width:2.4}
+.brand small{font-size:10px;letter-spacing:1.6px;margin-top:4px;white-space:nowrap}
+nav{display:grid;gap:7px}
+nav button{color:#b3c1d0;justify-content:flex-start;background:transparent;border:0;gap:14px;font-size:16px;padding:13px 18px}
+nav [aria-current=page]{background:#17352f;color:var(--mint);font-weight:600}
+.version{margin-top:auto;color:var(--dim);font-size:12px;text-align:center}
+main{width:100%;max-width:1310px;margin:0 auto;padding:0 clamp(20px,4vw,68px) 48px}
+header,.head,.row,.actions{display:flex;align-items:center;gap:14px}
+header{min-height:106px}
+h1,h2,h3,p{margin:0}
+h1{font-size:25px;margin-right:auto}
+h2{font-size:20px}
+p,small,.muted{color:var(--dim)}
+small{display:block;font-size:13px}
+#state{color:var(--mint);font-size:14px}
+#state::before{content:'';display:inline-block;width:7px;height:7px;background:currentColor;border-radius:100%;margin-right:9px;vertical-align:2px}
+#state.down{color:#ffb6a1}
+#notice{padding:14px 18px;color:#ffe3aa;background:#392e1f;border:1px solid #655034;border-radius:10px;margin-bottom:18px;overflow-wrap:anywhere}
+.hero{background:linear-gradient(115deg,#162d36,#123b3b 65%,#10282f);padding:34px clamp(24px,3vw,46px);border:1px solid #28504e;border-radius:18px;position:relative;overflow:hidden}
+.hero>div{position:relative}
+.hero svg{position:absolute;height:100%;width:46%;right:0;top:0}
+.hero>div{max-width:58%}
+@media(max-width:925px){.hero>div{max-width:none}}
+.hero h2{font-size:clamp(26px,2.5vw,36px);margin:5px 0}
+.hero small{color:var(--mint);font-weight:700;letter-spacing:3px}
+.hero p{color:#c2dadb}
+.actions{margin-top:24px;flex-wrap:wrap}
+.hero button{padding:12px 21px}
+.grid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(285px,1fr);gap:28px}
+.head{min-height:50px;margin:23px 0 9px;justify-content:space-between;flex-wrap:wrap}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.row{padding:19px 21px;min-height:88px;overflow-wrap:anywhere}
+.row+.row,details+details{border-top:1px solid var(--line)}
+.row>div{flex:1;min-width:0}
+.row b{font-size:16px}
+.row small{margin-top:3px}
+button.row{width:100%;text-align:left;border-radius:0;justify-content:flex-start;background:transparent;border:0;white-space:normal}
+button.row:hover{background:#1b2936}
+.symbol{width:42px;height:44px;display:grid;place-items:center;flex:none;color:var(--mint);background:#1a3738;border-radius:10px}
+[data-go=rooms] .symbol{background:#202f47;color:#91bfff}
+[data-go=replays] .symbol{background:#3b3126;color:#eec17c}
+.chev{color:#95a8b8;font-size:22px}
+.empty{padding:32px;text-align:center}
+.empty h3{margin:8px 0}
+.empty p{margin:6px auto 19px;max-width:42em}
+.empty .symbol{margin:auto}
+.note{padding:20px 0;line-height:1.9}
+.line{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+input{width:min(100%,290px);background:#121b25}
+em{color:var(--mint);font-style:normal}
+details{padding:17px 22px}
+summary{cursor:pointer;font-weight:600;padding:6px 0}
+details p{margin:10px 0}
+code{overflow-wrap:anywhere;color:var(--mint)}
+@media(max-width:1120px){body{grid-template-columns:182px minmax(0,1fr)}.brand{padding-left:5px}.hero svg{right:-45px;height:85%;top:8%}main{padding:0 24px 36px}.grid{gap:16px}.row{padding:15px}}
+@media(max-width:925px){.hero svg{opacity:.26;right:-80px}.grid{grid-template-columns:1fr}aside{position:static;height:auto;padding:16px}.brand{padding:0 6px 14px}.version{display:none}nav{display:flex;overflow:auto}nav button{padding:8px 13px;gap:8px}body{display:block}header{min-height:76px}}
+@media(max-width:580px){main{padding:0 14px 30px}.hero{padding:22px}.actions{gap:8px}.hero button{padding:10px}.row{gap:9px;padding:14px 11px}.row .symbol{display:none}h1{font-size:21px}header{gap:10px}button{padding:8px 12px}.head input{width:100%}.row b{font-size:15px}.empty{padding:19px}}

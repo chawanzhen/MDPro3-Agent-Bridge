@@ -15,6 +15,9 @@ import time
 from pathlib import Path
 
 from drive import named_room, read_json
+from compatibility import load_native
+from ydk import deck_packet, duel_cards
+from session import check_listener, face_up, server_library
 from session import GAME, RUNTIME, PHASE, POSITIONS, ZONES, Session, card_names, fixed_name, i32, independent_port, recv_packet, u32, write_json, write_replay
 
 
@@ -23,18 +26,7 @@ NAMES = {'gpt':'GPT', 'deepseek':'DeepSeek', 'gemini':'Gemini'}
 DECKS = {key:GAME/'Deck'/f'{key}.ydk' for key in NAMES}
 
 
-def deck_packet(path):
-    main_extra, side = [], []
-    section = main_extra
-    for line in path.read_text(encoding='utf-8-sig').splitlines():
-        line = line.strip()
-        if line == '!side':
-            section = side
-        elif line == '#pickup':
-            break
-        elif line.isdecimal():
-            section.append(int(line))
-    return i32(len(main_extra)) + i32(len(side)) + b''.join(i32(code) for code in main_extra + side)
+
 
 
 def prepare_runtime(runtime):
@@ -76,6 +68,9 @@ class PublicTable:
 
     def update_room(self, room, result=None):
         info = {key:room[key] for key in ('name','players','first','ready','phase','fixture')}
+        if 'lobby_id' in room:
+            info['lobby_id'] = room['lobby_id']
+            info['stop_code'] = room.get('stop_code')
         if result:
             info.update({key:result[key] for key in ('winner','turn','elapsed_s')})
         self.publish(**info)
@@ -93,7 +88,7 @@ class PublicTable:
             position = card.get('position')
             label = '盖放'
             # MSG_MOVE also uses POS_FACEUP (5) for spells and graveyard cards.
-            if position in (1,4,5):
+            if face_up(zone,position):
                 label = seat.label(card.get('code',0))
                 if zone==4 and position in POSITIONS:
                     label += ' '+POSITIONS[position]
@@ -112,7 +107,9 @@ class PublicTable:
 
 class Seat(Session):
     def __init__(self, output, port, index, deck, first, stop, host_ready, players, warn_after, table, names):
-        super().__init__(output, port, False, prepared=True, names=names)
+        archive = output.parent/'referee'/output.name
+        archive.mkdir()
+        super().__init__(output, port, False, prepared=True, names=names, archive=archive)
         self.index = index
         self.player_name = NAMES[players[index]]
         self.opponent_name = self.opponent_winner = NAMES[players[1 - index]]
@@ -120,7 +117,7 @@ class Seat(Session):
         self.table = table if index==0 else None
         self.live_source = f'{self.player_name} file controller'
         self.publish_live_status = False
-        self.replay_path = output / f'{output.name}.yrp3d'
+        self.replay_path = archive / f'{output.name}.yrp3d'
         self.deck = deck
         self.first = first
         self.stop = stop
@@ -213,7 +210,7 @@ class Seat(Session):
             elif kind == 0x18 and (self.me is None or data[0] == self.me):
                 self.send(0x15)
             elif kind in (0x17, 0x30):
-                (self.output / f'server-replay-{kind:02x}.bin').write_bytes(data)
+                (self.archive / f'server-replay-{kind:02x}.bin').write_bytes(data)
                 if kind == 0x17:
                     write_replay(self.replay_path, self.replay + [bytes([231]) + data])
                     self.replay_ready = True
@@ -227,6 +224,8 @@ class Seat(Session):
 def wait_for_players(output, room, players, table):
     start = time.monotonic()
     while True:
+        if 'lobby_id' in room and (output/('cancel-'+room['lobby_id'])).is_file():
+            raise InterruptedError('主持人已取消等候，本局未发牌')
         ready = [key for key in players if read_json(output/key/'ready.json') ==
                  {'seat':key, 'room_id':room['room_id']}]
         if ready != room['ready']:
@@ -243,15 +242,22 @@ def wait_for_players(output, room, players, table):
 
 
 def run_room(output, deck_a, deck_b, *, players=DEFAULT_PLAYERS, port=0, first=None,
-             timeout=3600, ready_timeout=600, warn_after=90, fixture=False):
+             timeout=3600, ready_timeout=600, warn_after=90, fixture=False, require_loopback=False, lobby_id=None):
     if len(players) != 2 or len(set(players)) != 2 or not all(key in NAMES for key in players):
         raise ValueError('Choose two different players')
     first = first or players[0]
     if first not in players or min(timeout,ready_timeout,warn_after) <= 0:
         raise ValueError('First player must be seated and all time limits must be positive')
     output = output.resolve()
-    decks = (deck_packet(deck_a), deck_packet(deck_b))
+    cards = duel_cards(GAME,RUNTIME)
+    decks = []
+    for seat,path in zip(players,(deck_a,deck_b)):
+        try:
+            decks.append(deck_packet(path,cards,inline=lobby_id is not None))
+        except ValueError as exc:
+            raise ValueError(f'{NAMES[seat]} 牌表检查失败，{exc}') from exc
     output.mkdir(parents=True, exist_ok=False)
+    (output/'referee').mkdir()
     for key in players:
         (output/key).mkdir()
     # On Windows this marker is deleted by the OS even on forced process exit.
@@ -261,6 +267,8 @@ def run_room(output, deck_a, deck_b, *, players=DEFAULT_PLAYERS, port=0, first=N
                 'players':players, 'first':NAMES[first], 'fixture':fixture, 'ready':[],
                 'timeout_s':timeout, 'ready_timeout_s':ready_timeout, 'warn_after_s':warn_after,
                 'controllers':{key:str(output/key/'state.json') for key in players}}
+        if lobby_id:
+            room['lobby_id'] = lobby_id
         try:
             for key in players:
                 write_json(output/key/'state.json', {'phase':'waiting', 'player':NAMES[key],
@@ -270,10 +278,18 @@ def run_room(output, deck_a, deck_b, *, players=DEFAULT_PLAYERS, port=0, first=N
             wait_for_players(output, room, players, table)
             room.update(port=independent_port(port), phase='starting')
             table.update_room(room)
-            result = play_room(output, decks, room, players.index(first), table)
+            result = play_room(output, decks, room, players.index(first), table, require_loopback)
         except (Exception, KeyboardInterrupt) as error:
+            if lobby_id:
+                if isinstance(error,InterruptedError):
+                    room['stop_code'] = 'cancelled'
+                elif isinstance(error,TimeoutError):
+                    room['stop_code'] = 'ready_timeout' if room['phase']=='waiting' else 'timeout'
+                elif 'room/deck rejected' in str(error):
+                    room['stop_code'] = 'rejected'
             room['phase'] = 'stopped'
-            write_json(output/'error.json', {'port':room.get('port'), 'error':str(error) or 'Interrupted'})
+            write_json(output/'referee'/'error.json', {'port':room.get('port'), 'error':str(error) or 'Interrupted'})
+            write_json(output/'error.json', {'error':'房间已中止，请主持人检查裁判日志'})
             for key in players:
                 state = read_json(output/key/'state.json', {})
                 write_json(output/key/'state.json', {**state, 'phase':'stopped', 'decision':None})
@@ -286,7 +302,7 @@ def run_room(output, deck_a, deck_b, *, players=DEFAULT_PLAYERS, port=0, first=N
         return result
 
 
-def play_room(output, decks, room, first_index, table):
+def play_room(output, decks, room, first_index, table, require_loopback=False):
     players, port = room['players'], room['port']
     timeout, fixture = room['timeout_s'], room['fixture']
     stop = threading.Event()
@@ -322,7 +338,8 @@ def play_room(output, decks, room, first_index, table):
     with tempfile.TemporaryDirectory(prefix='gameking-pvp-') as temp, os.add_dll_directory(str(plugins)):
         runtime = Path(temp) / 'runtime'
         prepare_runtime(runtime)
-        dll = ctypes.CDLL(str(plugins / 'ygoserver.dll'))
+        library, require_loopback = server_library(plugins, require_loopback)
+        dll = load_native(library,'server')
         dll.start_server.argtypes = [ctypes.c_char_p]
         dll.start_server.restype = ctypes.c_int
         dll.stop_server.argtypes = []
@@ -334,6 +351,7 @@ def play_room(output, decks, room, first_index, table):
         os.chdir(runtime)
         server.start()
         try:
+            check_listener(port,output,require_loopback)
             room.update(phase='playing', runtime_setup_s=round(time.monotonic() - staging_started, 3))
             table.update_room(room)
             for thread in threads:
@@ -356,7 +374,7 @@ def play_room(output, decks, room, first_index, table):
                           runtime_setup_s=room['runtime_setup_s'],
                           timing={key:{metric:results[i][metric] for metric in ('decision_timing','live_timing')}
                                   for i,key in enumerate(players)},
-                          replays={key: f'{key}/{key}.yrp3d' for key in players})
+                          replays={key: f'referee/{key}/{key}.yrp3d' for key in players})
             return result
         finally:
             stop.set()
@@ -380,6 +398,7 @@ def main():
     location.add_argument('--out', type=Path)
     location.add_argument('--create', type=named_room, help='Create a new named room for drive.py --join')
     parser.add_argument('--port', type=int, default=0, help='Use a free port when omitted')
+    parser.add_argument('--require-loopback', action='store_true', help='Stop before sending decks if the server listens beyond loopback')
     parser.add_argument('--players', nargs=2, type=str.lower, choices=NAMES, default=DEFAULT_PLAYERS)
     parser.add_argument('--first', type=str.lower, choices=NAMES, help='Default: the first listed player')
     parser.add_argument('--timeout', type=int, default=3600, help='Duel limit in seconds, excluding readiness')
@@ -401,8 +420,11 @@ def main():
             parser.error(f'找不到 {path}，请用 --{key}-deck 指定本席 YDK')
     if args.create and args.create.exists():
         parser.error('该房间名已使用。加入已有房间或为新局选择新名称')
-    run_room(args.out or args.create, *decks, players=args.players, port=args.port, first=args.first, timeout=args.timeout,
-             ready_timeout=args.ready_timeout, warn_after=args.warn_after)
+    try:
+        run_room(args.out or args.create, *decks, players=args.players, port=args.port, first=args.first, timeout=args.timeout,
+                 ready_timeout=args.ready_timeout, warn_after=args.warn_after, require_loopback=args.require_loopback)
+    except ValueError as exc:
+        parser.error(str(exc))
 
 
 if __name__ == '__main__':

@@ -21,8 +21,10 @@ const shapes = {
 };
 const icon = (k,w=17) => `<svg aria-hidden="true" width="${w}" height="${w}" viewBox="0 0 24 24" fill="${k==='play'?'currentColor':'none'}" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${shapes[k]}"/></svg>`;
 for(const el of document.querySelectorAll('[data-icon]')) el.insertAdjacentHTML('afterbegin',icon(el.dataset.icon));
+const entry = new URLSearchParams(location.search).get('scene');
 const key = location.hash.slice(1) || sessionStorage.studioKey || '';
 sessionStorage.studioKey = key;
+$('#center').onclick=()=>window.open('/center#'+key,'_blank','noopener');
 history.replaceState(null,'',location.pathname);
 async function api(action, data={}) {
   const res=await fetch('/api/'+action,{method:'POST',headers:{'Content-Type':'application/json','X-Studio-Key':key},body:JSON.stringify(data)});
@@ -539,7 +541,9 @@ $('#open').onclick=async()=>{
 async function readFile(el) {
   const file=el.files[0];el.value='';
   if(file.size>1024*1024)throw Error('文件不能超过 1 MB');
-  return [file.name,await file.text()];
+  if(el.id==='ydkFile'&&!file.name.toLowerCase().endsWith('.ydk'))throw Error('请选择 .ydk 文件');
+  try{return [file.name,new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer())];}
+  catch{throw Error('文件读取失败，请确认文件为 UTF-8。');}
 }
 $('#jsonFile').onchange=async e=>{
   try{
@@ -590,7 +594,7 @@ $('#help').onclick=()=>{
   <p>点右侧卡图放大卡文。Ctrl+S 保存 · Ctrl+Z 撤销 · Ctrl+Y 重做 · Delete 删除 · Esc 取消选择</p></div>
   <div class="actions"><button id="exit">关闭本地工坊</button></div>`);
   $('#exit').onclick=async()=>{
-    if(!confirm('确定关闭当前工坊服务？未保存的编辑会丢失。'))return;
+    if(!confirm('将同时关闭管理中心和所有工坊页面的服务。请先保存各标签页的编辑，确定关闭？'))return;
     try{
       await api('exit');
       dialog.close();
@@ -747,7 +751,14 @@ async function boot() {
   if(favorites.every(n=>cards.has(n)))examples['青眼与黑魔术师']=classic;
   Object.assign(examples,data.examples);
   title=Object.keys(examples)[0];scene=normalize(examples[title],cards);
-  if(sessionStorage.scene){
+  if(entry==='blank'){
+    title='未命名牌局';scene=normalize({a:{},b:{},mode:'demo'},cards);
+  }else if(entry && Object.hasOwn(examples,entry)){
+    title=entry;scene=normalize(examples[title],cards);
+  }else if(entry){
+    const doc=await api('load-scene',{id:entry});
+    title=doc.name;scene=normalize(doc.scene,cards);
+  }else if(sessionStorage.scene){
     try{
       const cache=JSON.parse(sessionStorage.scene);
       scene=normalize(cache.scene,cards);title=cache.title;side=cache.side;

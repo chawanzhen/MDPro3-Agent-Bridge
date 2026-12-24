@@ -1,13 +1,15 @@
 # 第三方组件和本机准备
 
-本项目是独立的本地桥接工具。[MIT 许可证](LICENSE)适用于本项目原创内容。下列组件均需使用者自行准备，仓库不分发这些组件。涉及第三方源码、构建产物和游戏素材的使用或分发，请核对对应项目的许可及使用条款。
+本项目是独立的本地桥接工具。[MIT 许可证](LICENSE)适用于本项目原创内容。源码仓库不分发下列第三方组件。Windows 便携版只内置下列组件中的 Python 运行环境，其余由用户准备。涉及第三方源码、构建产物和游戏素材的使用或分发，请核对对应项目的许可及使用条款。
+
+便携版使用 [Python 3.13.17 Windows embeddable package (64-bit)](https://www.python.org/downloads/release/python-31317/)，保留其发行文件和 `app/python/LICENSE.txt` 中的 PSF 与第三方许可说明。仅在 `python313._pth` 追加本项目的 `../headless` 模块搜索目录。未捆绑 pip、Tcl/Tk 或额外 Python 包。详见 [Python 许可](https://docs.python.org/3.13/license.html)。
 
 | 组件 | 用途 | 本机验证范围 |
 |---|---|---|
 | MDPro3 中文 Windows x64 客户端 | 原生游戏逻辑、显示与观看回放 | 1.4.9.2-Test 的文件布局 |
 | ocgcore.dll、ygoserver.dll | 教学与导演局、无窗口对战 | 从本机匹配的客户端加载，未内置 |
 | 中文 cards.cdb、strings.conf、script.zip、lflist_merged.conf 及扩展 | 卡名、询问、规则脚本和禁限表 | 源于同一版本的客户端 |
-| Python | 无窗口控制、测试 | 64 位 3.12，使用标准库 |
+| Python | 无窗口控制、测试 | 源码版 3.12 x64，便携版 3.13.17 x64，使用标准库 |
 | Node.js、BepInEx 6 IL2CPP、.NET SDK | 有窗口插件和控制工具 | 见 [窗口版说明](bridge/README.md) |
 | WindBot、YGOSharp、Mono.Data.Sqlite | 可选的单席脚本对手 | 单独编译 net9.0，见下文 |
 

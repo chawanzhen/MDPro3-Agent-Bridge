@@ -1,3 +1,4 @@
+import { parseSections } from './ydk.mjs';
 // Match lesson_core.prepare. Script availability and final validation stay with the native host.
 const LINK = 0x4000000;
 const EXTRA = 0x40 | 0x2000 | 0x800000 | LINK;
@@ -117,17 +118,8 @@ export function put(scene, cards, source, dest, patch = {}) {
 }
 
 export function parseYdk(text, cards) {
-  const piles = { deck: [], extra: [] };
-  let pile = piles.deck;
-  for (const raw of text.split(/\r\n?|\n/)) {
-    const line = raw.trim();
-    if (line === '!side' || line === '#pickup') break;
-    if (line === '#extra') pile = piles.extra;
-    if (!line || line.startsWith('#')) continue;
-    if (!/^\d+$/.test(line)) throw Error('牌表含有无效卡号');
-    pile.push({ card: Number(line) });
-  }
-  if (!piles.deck.length && !piles.extra.length) throw Error('牌表中没有可导入的卡片');
+  const { deck, extra } = parseSections(text, { teaching: true });
+  const piles = { deck: deck.map(card => ({ card })), extra: extra.map(card => ({ card })) };
   normalize({ a: piles, b: {} }, cards);
   return piles;
 }

@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { openPlayer } from './player-client.mjs';
-import { compactState, mergeDelta, planTransition } from './player-guards.mjs';
+import { checkState, compactState, mergeDelta, planTransition } from './player-guards.mjs';
 
 test('MDPRO3_GAME_DIR selects the client, and an explicit root takes precedence', async t => {
   const old = process.env.MDPRO3_GAME_DIR;
@@ -33,6 +33,20 @@ const pass = { action: 'ButtonCancel 取消' };
 const empty = { bridgeVersion: 3, chainKnown: true, chain: [], events: [], eventSeq: 12,
   ticket: 'a-1', message: 'SelectChain', priority: { mine: true, windowClass: 'priority', timing: 0x1000 } };
 const later = { ...empty, ticket: 'a-2', priority: { ...empty.priority, timing: 0x1000000 } };
+test('client protocol check rejects changed tickets, responses and unknown versions', () => {
+  const valid = { ...empty, ticket: 'a'.repeat(32) + '-1', revision: 1,
+    scene: 'OcgCore', playing: true, cards: [], actions: ['ButtonCancel'] };
+  assert.equal(checkState(valid), valid);
+  for (const bridgeVersion of [1, 2, undefined]) checkState({ ...valid, bridgeVersion });
+  for (const change of [{ bridgeVersion: 4 }, { bridgeVersion: '3' }, { revision: 2 },
+    { ticket: 'invalid' }, { ticket: [valid.ticket] }, { chainKnown: null }, { events: undefined },
+    { actions: [42] }, { priority: {} }])
+    assert.throws(() => checkState({ ...valid, ...change }), /PlayerBridge/);
+  const delta = { ...valid, cards: undefined, baseRevision: 0, upserted: [], removed: [] };
+  checkState(delta, true);
+  assert.throws(() => checkState(delta), /state/);
+  assert.deepEqual(planTransition(valid, { ...valid, bridgeVersion: 4 }, pass), ['bridgeVersion']);
+});
 const opponent = { link: 1, controller: 1, code: 8240199 };
 
 test('an explicitly planned second pass can follow a routine battle window', () => {

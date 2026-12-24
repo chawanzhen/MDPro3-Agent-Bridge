@@ -6,6 +6,8 @@ from contextlib import closing, contextmanager
 from pathlib import Path
 
 from session import GAME, RUNTIME, PROMPTS, u32
+from compatibility import load_native
+from ydk import EXTRA, read as read_ydk
 
 # zone, default position, permitted positions, number of slots (0 = ordered pile)
 ZONES = {
@@ -15,7 +17,6 @@ ZONES = {
     'extra': (64, 2, (2, 1), 0),
 }
 POSITION = {'attack':1, 'defense':4, 'set':8, 'up':1, 'down':2}
-EXTRA = 0x40 | 0x2000 | 0x800000 | 0x4000000
 LINK = 0x4000000
 
 
@@ -45,24 +46,8 @@ def piles(source):
         return None
     if 'deck' in source or 'extra' in source or not isinstance(source['ydk'],str):
         raise ValueError('ydk 须为牌表路径，不能与 deck 或 extra 同时指定')
-    path = Path(source['ydk'])
-    if path.suffix.lower()!='.ydk':
-        raise ValueError('牌表必须为 .ydk')
-    result = {'deck':[], 'extra':[]}
-    section = 'deck'
-    for line in path.read_text(encoding='utf-8-sig').splitlines():
-        line = line.strip()
-        if line in ('!side','#pickup'):
-            break
-        if line=='#extra':
-            section = 'extra'
-        elif line.isdecimal():
-            result[section].append(int(line))
-        elif line and not line.startswith('#'):
-            raise ValueError('无法识别牌表行 '+line)
-    if not result['deck']:
-        raise ValueError('牌表主卡组为空')
-    return result
+    parsed = read_ydk(Path(source['ydk']),teaching=True)
+    return {k:parsed[k] for k in ('deck','extra')}
 
 
 def prepare(scene, cards):
@@ -170,7 +155,7 @@ class Core:
         cards = card_data()
         self.scene, self.expected, script = (setup or prepare)(scene,cards)
         self.names = {k:v[0] for k,v in cards.items()}
-        lib = C.CDLL(str(GAME/'MDPro3_Data/Plugins/x86_64/ocgcore.dll'))
+        lib = load_native(GAME/'MDPro3_Data/Plugins/x86_64/ocgcore.dll','lesson')
         ptr, uint, num, byte = C.c_void_p, C.c_uint, C.c_int, C.c_ubyte
         self.lib = lib
         self.buf = C.create_string_buffer(1024*512)

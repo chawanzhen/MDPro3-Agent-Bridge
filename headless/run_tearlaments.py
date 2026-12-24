@@ -181,6 +181,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('run_name')
     parser.add_argument('--port', type=int, default=17960)
+    parser.add_argument('--require-loopback', action='store_true', help='Stop before sending decks if the server listens beyond loopback')
     parser.add_argument('--probe', action='store_true')
     parser.add_argument('--deck', default=str(DECK))
     parser.add_argument('--player-name', default='DeepSeek')
@@ -209,7 +210,7 @@ def main():
         'deck': str(S.MAIN_DECK), 'opponent': args.opponent, 'player_name': player_name, 'port':port,
     })
     try:
-        session.run()
+        session.run(require_loopback=args.require_loopback)
     except Exception as error:
         S.write_json(session.output / 'error.json', {'error': str(error)})
         session.status('blocked')

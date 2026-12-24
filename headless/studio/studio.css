@@ -31,9 +31,9 @@ i{font-style:normal}
 .danger{color:#ffb0b5;background:#38242e;border-color:#77404e;font-weight:600}
 .danger:hover:not(:disabled){color:#fff;background:#9d364a;border-color:#ff9cac}
 .top{padding:0 21px;gap:7px;background:#111821;border-bottom:1px solid var(--line)}
-.brand{color:var(--mint);gap:11px;margin-right:12px;padding-right:24px;border-right:1px solid #303c48;white-space:nowrap}
+.brand{color:var(--mint);gap:11px;margin-right:12px;padding:0 24px 0 0;background:transparent;border:0;border-right:1px solid #303c48;white-space:nowrap}
 .brand b{display:block;color:#eff6fc;font-size:18px;letter-spacing:.07em;line-height:1.25}
-.brand small{display:block;font:600 10px/1.25 "Segoe UI",sans-serif;letter-spacing:.3em;color:var(--mint);margin-top:3px}
+.brand small{display:block;font:600 12px/1.35 "Segoe UI",sans-serif;letter-spacing:.08em;color:var(--mint);margin-top:3px}
 #title{font-size:16px;margin-right:8px;color:#e6edf6;min-width:72px;flex-shrink:2}
 #title strong{overflow:hidden;text-overflow:ellipsis;max-width:20vw}
 #title svg{color:var(--faint);margin-left:4px}

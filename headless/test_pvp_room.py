@@ -1,6 +1,7 @@
 import json
 import os
 import shutil
+import socket
 import struct
 import subprocess
 import sys
@@ -9,7 +10,9 @@ import time
 import unittest
 from pathlib import Path
 
-from session import BASE, write_json
+from unittest.mock import patch
+
+from session import BASE, check_listener, server_library, write_json
 
 
 def records(path):
@@ -58,6 +61,47 @@ def wait_for(path, process, limit=10):
     return read(path)
 
 
+class ListenerTest(unittest.TestCase):
+    def test_loopback_build_always_enforces_check_and_never_falls_back(self):
+        with patch.dict(os.environ), tempfile.TemporaryDirectory() as folder:
+            plugins = Path(folder)
+            os.environ.pop('MDPRO3_LOOPBACK_DLL', None)
+            for strict in (True, False):
+                self.assertEqual(server_library(plugins, strict), (plugins/'ygoserver.dll', strict))
+            library = plugins/'local.dll'
+            for invalid in ('', library.name, str(library)):
+                os.environ['MDPRO3_LOOPBACK_DLL'] = invalid
+                with self.assertRaises(ValueError):
+                    server_library(plugins, False)
+            library.touch()
+            self.assertEqual(server_library(plugins, False), (library, True))
+
+    @unittest.skipUnless(os.name=='nt','Windows IP Helper')
+    def test_real_loopback_listener(self):
+        with tempfile.TemporaryDirectory() as folder, socket.socket() as sock:
+            sock.bind(('127.0.0.1',0))
+            sock.listen()
+            check_listener(sock.getsockname()[1],Path(folder),True)
+            info=read(Path(folder)/'network.json')
+            self.assertEqual(info['addresses'],['127.0.0.1'])
+            self.assertTrue(info['loopback_only'])
+
+    def test_other_owner_and_external_listener(self):
+        with tempfile.TemporaryDirectory() as folder, patch('session.tcp_listeners') as listeners:
+            output=Path(folder)
+            listeners.return_value=[('127.0.0.1',os.getpid()+1)]
+            with self.assertRaisesRegex(RuntimeError,'another process'):
+                check_listener(1234,output,False)
+            for ips in (['0.0.0.0'],['127.0.0.1','::']):
+                listeners.return_value=[(ip,os.getpid()) for ip in ips]
+                with self.assertRaisesRegex(RuntimeError,'require-loopback'):
+                    check_listener(1234,output,True)
+                self.assertFalse(read(output/'network.json')['loopback_only'])
+                with patch('sys.stderr') as warning:
+                    check_listener(1234,output,False)
+                    self.assertTrue(warning.write.called)
+
+
 class NativeRoomTest(unittest.TestCase):
     def test_official_decks_timeout_does_not_answer_or_award_win(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -77,6 +121,10 @@ class NativeRoomTest(unittest.TestCase):
                         time.sleep(.025)
                     pending = next(run.glob('*/warning.json')).parent.name
                     room = read(run/'room.json')
+                    network = read(run/'network.json')
+                    if 'MDPRO3_LOOPBACK_DLL' in os.environ:
+                        self.assertTrue(network['require_loopback'] and network['loopback_only'])
+                    self.assertEqual((network['pid'],network['port']),(process.pid,room['port']))
                     self.assertFalse(room['fixture'])
                     self.assertEqual(room['phase'],'playing')
                     for key in ('gpt','gemini'):
@@ -95,14 +143,15 @@ class NativeRoomTest(unittest.TestCase):
                 finally:
                     if process.poll() is None:
                         process.terminate()
-            self.assertIn('timed out',read(run/'error.json')['error'])
+            self.assertIn('timed out',read(run/'referee/error.json')['error'])
+            self.assertNotIn('timed out',str(read(run/'error.json')))
             self.assertFalse((run/'result.json').exists())
             for key in ('gpt','gemini'):
                 state = read(run/key/'state.json')
                 self.assertEqual(state['phase'],'stopped')
                 self.assertIsNone(state['decision'])
                 self.assertEqual(drive(run,key)['phase'],'stopped')
-                decisions = (run/key/'decisions.jsonl').read_text(encoding='utf8').splitlines()
+                decisions = (run/'referee'/key/'decisions.jsonl').read_text(encoding='utf8').splitlines()
                 self.assertTrue(all(json.loads(line)['source']=='mechanical-unique' for line in decisions))
 
     def test_ready_timeout_and_stale_confirmation_do_not_deal(self):
@@ -125,9 +174,9 @@ class NativeRoomTest(unittest.TestCase):
                     if process.poll() is None:
                         process.terminate()
             self.assertEqual(read(run/'room.json')['phase'],'stopped')
-            self.assertIn('gpt', read(run/'error.json')['error'])
+            self.assertIn('gpt', read(run/'referee/error.json')['error'])
             self.assertEqual(drive(run,'gpt')['phase'],'stopped')
-            self.assertFalse(list(run.glob('*/wire.jsonl')))
+            self.assertFalse(list(run.rglob('wire.jsonl')))
             self.assertFalse((run/'result.json').exists())
 
     def test_killed_room_cannot_accept_a_stale_choice(self):
@@ -199,7 +248,12 @@ class NativeRoomTest(unittest.TestCase):
                 self.assertGreater(timing['decision_timing']['live']['count'],0)
                 for metric in ('decision_wait_ms','model_roundtrip_ms','submit_to_consume_ms'):
                     self.assertEqual(timing['live_timing'][metric]['count'], timing['decision_timing']['live']['count'])
-                replay = list(records(run / seat / f'{seat}.yrp3d'))
+                archive = run/'referee'/seat
+                self.assertEqual(run/result['replays'][seat], archive/f'{seat}.yrp3d')
+                for name in ('wire.jsonl','decisions.jsonl','server-replay-17.bin',f'{seat}.yrp3d'):
+                    self.assertGreater((archive/name).stat().st_size,0)
+                    self.assertFalse((run/seat/name).exists())
+                replay = list(records(run/result['replays'][seat]))
                 self.assertEqual(replay[0][0], 4)
                 self.assertEqual(replay[1][0], 235)
                 self.assertEqual(replay[1][1][:600].decode('utf-16le').replace('\0', ''), 'GeminiGeminiDeepSeekDeepSeek')

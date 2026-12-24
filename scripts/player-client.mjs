@@ -1,12 +1,20 @@
 import { randomUUID } from 'node:crypto';
-import { watch } from 'node:fs';
+import { readFileSync, watch } from 'node:fs';
 import { readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { compactState, mergeDelta, planTransition } from './player-guards.mjs';
+import { checkState, compactState, mergeDelta, planTransition } from './player-guards.mjs';
 
-const gameDir = fileURLToPath(new URL('../MDPro3-1.4.9.2-Test/', import.meta.url));
+function gameDir() {
+  if (process.env.MDPRO3_GAME_DIR?.trim()) return process.env.MDPRO3_GAME_DIR.trim();
+  try {
+    return JSON.parse(readFileSync(new URL('../headless/local-settings.json', import.meta.url), 'utf8')).game;
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    return fileURLToPath(new URL('../MDPro3-1.4.9.2-Test/', import.meta.url));
+  }
+}
 
 // The bridge increments the revision once for accepting an action, then once
 // more when its observation actually changes. An acknowledgement is not a prompt.
@@ -31,7 +39,7 @@ function comparePlanField(field, value) {
   return JSON.stringify(value);
 }
 
-export function openPlayer(pid, root = process.env.MDPRO3_GAME_DIR?.trim() || gameDir) {
+export function openPlayer(pid, root = gameDir()) {
   if (!/^[1-9]\d*$/.test(String(pid)) || Number(pid) > 0x7fffffff)
     throw new Error('A positive game PID is required.');
   const dir = path.resolve(root, 'BepInEx', 'PlayerBridge', String(pid));
@@ -80,14 +88,16 @@ export function openPlayer(pid, root = process.env.MDPRO3_GAME_DIR?.trim() || ga
 
   let lastState;
   async function state() {
-    lastState = await request('state');
+    lastState = undefined;
+    lastState = checkState(await request('state'));
     return lastState;
   }
   async function stateDelta(since = lastState?.revision) {
     if (!Number.isSafeInteger(since) || since < 0) return state();
-    const raw = await request('state', { since });
-    const merged = mergeDelta(lastState, raw);
-    if (merged) lastState = merged;
+    const previous = lastState;
+    lastState = undefined;
+    const raw = checkState(await request('state', { since }), true);
+    lastState = mergeDelta(previous, raw);
     return raw;
   }
   async function next(before, timeoutMs) {
@@ -246,8 +256,14 @@ export function openPlayer(pid, root = process.env.MDPRO3_GAME_DIR?.trim() || ga
 
   return { state, stateDelta, compact: async () => compactState(await state()),
     wait: (timeoutMs = 8000) => next(null, timeoutMs), step, runPlan,
-    localRoom: ({ role, port, deck }) => request('local-room', { role, port, deck }),
-    speed: value => request('speed', { value }) };
+    localRoom: async ({ role, port, deck }) => {
+      if (role !== 'inspect') await state();
+      return request('local-room', { role, port, deck });
+    },
+    speed: async value => {
+      await state();
+      return request('speed', { value });
+    } };
 }
 
 if (typeof process !== 'undefined' && process.argv[1] &&

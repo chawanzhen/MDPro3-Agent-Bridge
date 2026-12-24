@@ -9,6 +9,7 @@ import sqlite3
 import statistics
 import struct
 import subprocess
+import sys
 import threading
 import time
 from contextlib import closing
@@ -17,15 +18,16 @@ from pathlib import Path
 from types import MappingProxyType
 
 from compact_requests import view_base, view_digest
+from compatibility import load_native
+from local_paths import paths
 from conditional_decisions import event_blocker
-from file_plans import ActionFollow, FilePlan
+from file_plans import ActionFollow, FilePlan, MaterialFollow, authorization_hints
 from priority_windows import FieldUpdates, FilePriorityPasses, attack_reference, known_chain_choices, pass_templates
 from special_prompts import PHASE, SummonTrigger, checked_indices, encode_order, read_order, read_sum
 
 
 BASE = Path(__file__).resolve().parent
-GAME = Path(os.getenv('MDPRO3_GAME_DIR') or BASE.parent / 'MDPro3-1.4.9.2-Test').resolve()
-RUNTIME = Path(os.getenv('MDPRO3_RUNTIME_DIR') or BASE / 'runtime').resolve()
+GAME, RUNTIME = paths(BASE)
 SECOND_GAME = Path(os.getenv('MDPRO3_SECOND_GAME_DIR') or GAME.parent / 'MDPro3-DeepSeek').resolve()
 BOT = BASE / 'bin/Release/net9.0/WindBot.dll'
 MAIN_DECK = GAME / 'Deck/gpt.ydk'
@@ -74,6 +76,59 @@ def independent_port(port):
         return check.getsockname()[1]
 
 
+def server_library(plugins, require_loopback):
+    override = os.environ.get('MDPRO3_LOOPBACK_DLL')
+    if override is None:
+        return plugins / 'ygoserver.dll', require_loopback
+    path = Path(override)
+    if not path.is_absolute() or not path.is_file():
+        raise ValueError('MDPRO3_LOOPBACK_DLL must point to an existing absolute DLL path')
+    return path, True
+
+
+def tcp_listeners(port):
+    """Windows IP Helper TCP_TABLE_OWNER_PID_LISTENER, IPv4 and IPv6."""
+    query = ctypes.WinDLL('iphlpapi').GetExtendedTcpTable
+    for family, row in ((socket.AF_INET, struct.Struct('<4x4sI8xI')),
+                        (socket.AF_INET6, struct.Struct('<16s4xI28xI'))):
+        size = ctypes.c_ulong(0)
+        buf = None
+        while True:
+            status = query(buf, ctypes.byref(size), False, family, 3, 0)
+            if status != 122:  # ERROR_INSUFFICIENT_BUFFER, also possible if table grew
+                break
+            buf = ctypes.create_string_buffer(size.value)
+        if status:
+            raise ctypes.WinError(status)
+        for i in range(struct.unpack_from('<I',buf)[0]):
+            address, raw_port, pid = row.unpack_from(buf,4+i*row.size)
+            if socket.ntohs(raw_port & 0xffff)==port:
+                yield socket.inet_ntop(family,address), pid
+
+
+def check_listener(port, output, require_loopback):
+    # The port probe is released before the DLL starts. Check ownership before sending data.
+    deadline = time.monotonic()+5
+    while True:
+        listeners = list(tcp_listeners(port))
+        if any(pid!=os.getpid() and ip in ('127.0.0.1','0.0.0.0') for ip,pid in listeners):
+            raise RuntimeError(f'Port {port} belongs to another process. Connection cancelled.')
+        addresses = sorted(ip for ip,pid in listeners if pid==os.getpid())
+        if '127.0.0.1' in addresses or '0.0.0.0' in addresses:
+            break
+        if time.monotonic()>=deadline:
+            raise RuntimeError(f'Cannot verify native listener on port {port}')
+        time.sleep(.05)
+    local = all(ip in ('127.0.0.1','::1') for ip in addresses)
+    write_json(output/'network.json',dict(pid=os.getpid(),port=port,addresses=addresses,
+                                         loopback_only=local,require_loopback=require_loopback))
+    if not local:
+        message = f'Native TCP port {port} listens on {addresses}, not loopback only.'
+        if require_loopback:
+            raise RuntimeError(message+' --require-loopback stopped startup before sending decks.')
+        print('WARNING:',message,'Use a trusted network and block external inbound connections.',file=sys.stderr,flush=True)
+
+
 def write_replay(path, messages):
     with path.open('wb') as f:
         for message in messages:
@@ -107,8 +162,12 @@ def card_names():
     return MappingProxyType(names)
 
 
+def face_up(zone, position):
+    return zone in (4,8,16,32) and position in (1,4,5)
+
+
 class Session:
-    def __init__(self, output, port, probe, opponent='Exosister', *, prepared=False, names=None):
+    def __init__(self, output, port, probe, opponent='Exosister', *, prepared=False, names=None, archive=None):
         self.output = output
         if not prepared:
             output.mkdir(exist_ok=False)
@@ -130,8 +189,9 @@ class Session:
                 _, key, value = line.split(maxsplit=2)
                 self.strings[int(key)] = value
         self.unique_hint_texts = {value for value, count in Counter(self.strings.values()).items() if count == 1}
-        self.wire = (output/'wire.jsonl').open('w', encoding='utf-8', buffering=1)
-        self.decisions = (output/'decisions.jsonl').open('w', encoding='utf-8', buffering=1)
+        self.archive = archive or output
+        self.wire = (self.archive/'wire.jsonl').open('w', encoding='utf-8', buffering=1)
+        self.decisions = (self.archive/'decisions.jsonl').open('w', encoding='utf-8', buffering=1)
         self.lock = threading.Lock()
         self.origin = time.perf_counter()
         self.start = None
@@ -217,6 +277,12 @@ class Session:
         side, zone, seq = loc[:3]
         return f'{"我" if side == self.me else "敌"}{ZONES.get(zone,zone)}{seq}'
 
+    def event_location(self, loc):
+        side,zone,seq = loc[:3]
+        if zone in (1,64) or (zone==2 and side!=self.me):
+            seq = ''
+        return self.where((side,zone,seq))
+
     def effect(self, desc):
         if desc < 10000:
             return self.strings.get(desc, str(desc))
@@ -224,7 +290,12 @@ class Session:
         return row[0] if row and row[0] else f'{self.label(desc>>4)}#{desc&15}'
 
     def card_label(self, code, loc):
-        return self.label(code or self.field.get(tuple(loc[:3]),{}).get('code',0))+'@'+self.where(loc)
+        # A selection can explicitly reveal a card. Never reconstruct a masked identity from a private slot.
+        if not code:
+            card = self.field.get(tuple(loc[:3]),{})
+            if (loc[0]==self.me and loc[1] in (2,4,8,16,32)) or face_up(loc[1],card.get('position')):
+                code = card.get('code',0)
+        return self.label(code)+'@'+self.where(loc)
 
     def update_query(self, side, zone, seq, data):
         if len(data) < 8:
@@ -271,8 +342,9 @@ class Session:
             card['position']=pos
             self.field[new]=card
         if old[1] in (4,8,16,32) or new[1] in (4,8,16,32):
-            shown = code if new[0]==self.me or new[1] in (16,32) and pos & 5 or new[1] in (4,8) and pos & 5 or old[1] in (4,8) and d[7] & 5 else 0
-            self.observed.append(f'{self.label(shown)} {self.where(old)}→{self.where(new)}')
+            known = new[0]==self.me and new[1] in (2,4,8,16,32)
+            shown = code if known or face_up(new[1],pos) or face_up(old[1],d[7]) else 0
+            self.observed.append(f'{self.label(shown)} {self.event_location(old)}→{self.event_location(new)}')
 
     def public_state(self):
         result={'turn':self.turn,'phase':PHASE.get(self.phase,self.phase),'active':'我' if self.active==self.me else '敌',
@@ -282,8 +354,8 @@ class Session:
         for loc, card in sorted(self.field.items()):
             side,zone,_=loc
             pos=card.get('position',0)
-            if side!=self.me and zone==2: continue
-            visible=side==self.me or zone in (4,8,16,32) and bool(pos&5)
+            if zone not in (2,4,8,16,32) or (side!=self.me and zone==2): continue
+            visible=side==self.me or face_up(zone,pos)
             name=self.label(card.get('code',0) if visible else 0)
             stats=f' {card["atk"]}/{card["def"]}' if visible and zone==4 and 'atk' in card and 'def' in card else ''
             fields[self.where(loc)]=name+(' '+POSITIONS.get(pos,'') if zone==4 else '')+stats
@@ -310,8 +382,8 @@ class Session:
         self.summon_trigger.observe(msg, self.chain)
         repeated_query = self.priority_queries.unchanged(msg)
         if self.follow and kind not in PROMPTS and not self.follow.observe(msg, self.me):
+            self.plan_stopped = 'materials_event_changed' if isinstance(self.follow,MaterialFollow) else 'follow_event_changed'
             self.follow = None
-            self.plan_stopped = 'follow_event_changed'
         if (self.priority_authorization and kind not in PROMPTS and not repeated_query
                 and not self.priority_authorization.observe(msg)):
             self.priority_authorization = None
@@ -350,7 +422,7 @@ class Session:
             side=d[8]; desc=u32(d,11)
             self.chain.append(('我' if side==self.me else '敌')+':'+self.label(u32(d))+' '+self.effect(desc))
         elif kind == 74: self.chain=[]; self.targets=[]
-        elif kind == 83: self.targets=[self.where(d[i:i+4]) for i in range(1,len(d),4)]
+        elif kind == 83: self.targets=[self.event_location(d[i:i+4]) for i in range(1,len(d),4)]
         elif kind == 90:
             if self.start is None: self.start=time.perf_counter()
             side,count=d[:2]
@@ -486,11 +558,12 @@ class Session:
                       'engine_advance_ms':round((opened-self.last_response_at)*1000,2) if self.last_response_at is not None else None,
                       **meta}
         if self.follow:
+            material_step = isinstance(self.follow,MaterialFollow)
             answer = self.follow.choose(self.pending,self.public_state(),self.me)
             if answer is None or not self.follow.steps:
                 self.follow = None
             if answer is None:
-                self.plan_stopped = 'follow_window_changed'
+                self.plan_stopped = 'materials_window_changed' if material_step else 'follow_window_changed'
             elif len(options)>1:
                 category = 'priority pass' if 'priority_hint' in answer else 'planned mechanical step'
                 self.answer({'id':self.prompt_id, **answer},f'{self.player_name} {category}')
@@ -516,6 +589,9 @@ class Session:
             self.answer({'id':self.prompt_id,'order':[0],'reason':'只有一张卡，顺序唯一'},'mechanical-unique')
             return
         if k == 26:
+            if self.plan_stopped in ('materials_event_changed','materials_window_changed'):
+                self.status('decision')
+                return
             labels = self.pending['choices'] + meta['already']
             if len(set(labels)) != len(labels) or any(
                     label.startswith('未知@') or label.split('@')[0].isdecimal() for label in labels):
@@ -538,6 +614,8 @@ class Session:
             self.plan_stopped = stopped
         if k == 16 and (templates := pass_templates(self.pending, self.public_state())):
             self.pending['pass_options'] = [[step['hint'] for step in path] for path in templates]
+        if not self.probe and (auth := authorization_hints(self)):
+            self.pending['auth'] = auth
         self.status('probe' if self.probe else 'decision')
 
     def status(self, state):
@@ -560,6 +638,14 @@ class Session:
             raise ValueError('Decision ID no longer current')
         if choice_mtime_utc_ms is not None and choice_mtime_utc_ms < p['opened_utc_ms']:
             raise ValueError('Choice file predates this decision')
+        materials = None
+        if 'materials' in command:
+            if (self.probe or source != self.live_source or 'materials' not in p.get('auth',{}) or set(command) - {
+                    'id','materials','reason','read_utc_ms','submitted_utc_ms',
+                    'stream_output_utc_ms','stream_input_utc_ms'}):
+                raise ValueError('materials 只接受本席单独授权，不可混用其他回复或计划')
+            materials = MaterialFollow(self,command)
+            command = dict(command,choice=command['materials'][0])
         if len(set(command) & {'choice','indices','order','packet'}) != 1:
             raise ValueError('Choose exactly one response format')
         reason=command['reason']
@@ -622,7 +708,7 @@ class Session:
             raise ValueError('attack_pass requires a declared attack and target')
         if 'follow' in command and source != self.live_source:
             raise ValueError('follow requires a live reply')
-        follow = ActionFollow(self,command,decision,reply) if 'follow' in command else None
+        follow = ActionFollow(self,command,decision,reply) if 'follow' in command else materials
         if 'pass_next' in command:
             if ('priority_passes' in command or decision != '不连锁'
                     or command['pass_next'] not in p.get('pass_options', [])):
@@ -683,7 +769,7 @@ class Session:
                 'planned' if source.endswith(' planned mechanical step') else 'mechanical_unique' if source=='mechanical-unique' else source)
         with self.lock:
             self.decision_times.setdefault(category, []).append(elapsed)
-        audit = {key:command[key] for key in ('then','plan','follow','attack_pass','auto_pass','plan_step','auto_pass_allow',
+        audit = {key:command[key] for key in ('then','plan','follow','materials','attack_pass','auto_pass','plan_step','auto_pass_allow',
                                               'auto_pass_remaining','pass_next','priority_passes','priority_hint') if key in command}
         if p['kind'] == 16:
             audit['key_count'] = p['key_count']
@@ -720,17 +806,28 @@ class Session:
                                                          'at_utc_ms':time.time_ns()//1_000_000})
         return True
 
-    def run(self):
+    def run(self, *, require_loopback=False):
+        from ydk import deck_packet, duel_cards
+        prepared_deck = deck_packet(MAIN_DECK,duel_cards(GAME,RUNTIME))
         plugins=GAME/'MDPro3_Data/Plugins/x86_64'
+        library,require_loopback=server_library(plugins,require_loopback)
         dll_path=os.add_dll_directory(str(plugins))
-        dll=ctypes.CDLL(str(plugins/'ygoserver.dll'))
+        dll=load_native(library,'server')
         dll.start_server.argtypes=[ctypes.c_char_p]
         dll.start_server.restype=ctypes.c_int
         os.chdir(RUNTIME)
         args=f'{self.port} -1 5 0 F F F 8000 5 1 0 0'.encode()
         def start_server():
             self.log(self.wire, event='native server exit', status=dll.start_server(args))
-        threading.Thread(target=start_server,daemon=True).start()
+        server=threading.Thread(target=start_server,daemon=True)
+        server.start()
+        try:
+            check_listener(self.port,self.output,require_loopback)
+        except BaseException:
+            dll.stop_server()
+            server.join(3)
+            dll_path.close()
+            raise
         for _ in range(60):
             try:
                 self.sock=socket.create_connection(('127.0.0.1',self.port),0.25)
@@ -768,13 +865,7 @@ class Session:
                     self.log(self.decisions, source=f'{self.player_name} pre-match', reason=self.first_player_reason, choice='先攻')
                     self.send(4,b'\x01')
                 elif kind==0x12:
-                    main=[];extra=[];side=[]; selected=main
-                    for line in MAIN_DECK.read_text(encoding='utf-8-sig').splitlines():
-                        if line=='#extra': selected=extra
-                        elif line=='!side': selected=side
-                        elif line=='#pickup': break
-                        elif line.isdecimal(): selected.append(int(line))
-                    self.send(2,i32(len(main)+len(extra))+i32(len(side))+b''.join(i32(code) for code in main+extra+side))
+                    self.send(2,prepared_deck)
                 elif kind==0x13:
                     self.send(0x22)
                     if bot is None:
@@ -814,11 +905,12 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser()
     parser.add_argument('run_name')
     parser.add_argument('--port',type=int,default=17958)
+    parser.add_argument('--require-loopback',action='store_true',help='Stop before sending decks if the server listens beyond loopback')
     parser.add_argument('--probe',action='store_true')
     args=parser.parse_args()
     if not args.run_name.isascii() or not args.run_name.replace('-','').isalnum(): parser.error('Invalid run name')
-    s=Session(BASE/args.run_name,args.port,args.probe)
-    try: s.run()
+    s=Session(BASE/args.run_name,independent_port(args.port),args.probe)
+    try: s.run(require_loopback=args.require_loopback)
     except Exception as error:
         write_json(s.output/'error.json', {'error':str(error)})
         s.status('blocked')

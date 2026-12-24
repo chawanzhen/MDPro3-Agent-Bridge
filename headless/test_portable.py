@@ -14,6 +14,40 @@ from setup_runtime import CARDS, prepare, unpack
 
 
 class OfflineTest(unittest.TestCase):
+    def test_pass_needs_same_window_known_choices_and_remaining_permission(self):
+        scope = dict(turn=1,phase='主要1',active='我',allow=['效果甲@我H0'],max_passes=1)
+        state = dict(turn=1,phase='主要1',active='我',lp=[8000,8000],chain=[],cards={'我H0':'效果甲'})
+        plan = FilePlan(dict(reason='只放行一次',auto_pass=scope),state)
+        prompt = dict(kind=16,choices=['效果甲@我H0 0','不连锁'])
+        for current,window,repeat,reason in [
+            (dict(state,turn=2),prompt,True,'scope_changed'),
+            (dict(state,chain=['敌:反击']),prompt,True,'opponent_event'),
+            (dict(state,cards={'敌M0':'新怪兽'}),prompt,True,'opponent_event'),
+            (state,dict(prompt,choices=['效果乙@我H1 0','不连锁']),True,'unexpected_chain_option'),
+            (state,prompt,False,'chain_context_changed'),
+        ]:
+            with self.subTest(reason=reason):
+                self.assertEqual(plan.choose(window,current,0,repeat),(None,None,reason))
+                self.assertEqual(plan.passes,1)
+        self.assertEqual(plan.choose(prompt,state,0,True)[0]['choice'],1)
+        self.assertEqual(plan.choose(prompt,state,0,True),(None,None,'pass_budget_reached'))
+
+    def test_cannot_authorize_ignoring_draws_or_opposing_events(self):
+        state = dict(turn=1,phase='主要1',active='我',cards={})
+        for key in ('stop_on_new_draw','stop_on_opponent_event'):
+            scope = dict(turn=1,phase='主要1',active='我',allow=['效果甲@我H0'],max_passes=1)
+            scope[key] = False
+            with self.assertRaisesRegex(ValueError,'must stop'):
+                FilePlan(dict(reason='越界授权',auto_pass=scope),state)
+
+    def test_material_selection_stops_on_ambiguous_hand_copies(self):
+        state = dict(turn=1,phase='主要1',active='我',lp=[8000,8000],chain=[],cards={'我H0':'甲','我H1':'甲'})
+        step = dict(kind=15,label='甲@我H*',hint_id=500,chain=[])
+        plan = FilePlan(dict(reason='选择素材',plan=[step]),state)
+        prompt = dict(kind=15,choices=['甲@我H0','甲@我H1'],hint_id=500)
+        self.assertEqual(plan.choose(prompt,state,0,False),(None,None,'plan_target_missing_or_ambiguous'))
+        self.assertEqual(len(plan.steps),1)
+
     def test_unknown_candidate_blocks_even_a_different_planned_choice(self):
         state = dict(turn=1,phase='主要1',active='我',lp=[8000,8000],chain=[],cards={})
         step = dict(kind=11,label='结束回合')
