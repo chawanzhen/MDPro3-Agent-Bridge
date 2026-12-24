@@ -1,8 +1,10 @@
 # 更新记录
 
-## main · 管理中心与双席授权更新
+## 1.0.0 RC6 · Windows 便携版与双席授权更新
 
-本次同步 Windows x64 源码，包含 RC5 的管理中心和后续的本席授权改进。界面仍沿用 RC5 标识。此记录不代表已经发布新的便携包。
+[下载 Windows x64 便携版](https://github.com/chawanzhen/MDPro3-Agent-Bridge/releases/download/v1.0.0-rc.6/MDPro3-Agent-Bridge-1.0.0-rc.6-win-x64.zip) · [发布说明与校验值](https://github.com/chawanzhen/MDPro3-Agent-Bridge/releases/tag/v1.0.0-rc.6)
+
+本版打包了管理中心、双席授权和精简邀请。ZIP 自带 Python 和启动器。游戏、卡库、对战服务端 DLL、模型账号与窗口插件由用户自行准备。旧版用户请先备份并解压到新目录。
 
 ### 玩家与主持人
 

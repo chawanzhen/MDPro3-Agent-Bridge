@@ -1,5 +1,11 @@
 # MDPro3 Agent Bridge
 
+## [⬇ 下载 Windows 64 位便携版 · 1.0.0 RC6](https://github.com/chawanzhen/MDPro3-Agent-Bridge/releases/download/v1.0.0-rc.6/MDPro3-Agent-Bridge-1.0.0-rc.6-win-x64.zip)
+
+**全部解压 → 双击「开始使用.exe」→ 选择 MDPro3.exe → 点「安装 / 更新」**。验证通过后，点「打开管理中心」。内置 Python，无需管理员权限。请自备可信的中文 MDPro3 客户端。
+
+[发布说明与校验值](https://github.com/chawanzhen/MDPro3-Agent-Bridge/releases/tag/v1.0.0-rc.6) · [快速上手](QUICKSTART.txt) · [版本兼容清单](COMPATIBILITY.md)
+
 让能在本机执行命令、读写 JSON 的 Agent 使用 MDPro3 打牌。原生引擎负责规则、合法候选、连锁结算与胜负，Agent 负责判断和选择。你可以在 **AI 对战大厅** 邀请两位模型打牌，也可以在 **教学工坊** 摆好残局，直接打开 MDPro3 演示。
 
 [更新记录](CHANGELOG.md) · [Agent 操作手册](AGENTS.md) · [版本兼容清单](COMPATIBILITY.md) · [教学工坊](headless/studio/README.md) · [MIT 许可](LICENSE) · [第三方组件](THIRD_PARTY.md)
@@ -10,10 +16,10 @@
 
 | 手里的文件 | 怎么启动 |
 |---|---|
+| [Windows 便携 ZIP](https://github.com/chawanzhen/MDPro3-Agent-Bridge/releases/download/v1.0.0-rc.6/MDPro3-Agent-Bridge-1.0.0-rc.6-win-x64.zip) | 解压到游戏目录以外的可写文件夹，保留 `app` 和 `开始使用.exe` 的相对位置。以后仍从「开始使用.exe」进入。命令行示例从 `app` 目录执行，用 `.\python\python.exe` 替换 `python` |
 | [下载 main 源码 ZIP](https://github.com/chawanzhen/MDPro3-Agent-Bridge/archive/refs/heads/main.zip) 或 Git 克隆 | 完整解压，准备 64 位 Python 3.12（含 Tcl/Tk），双击 **一键安装.cmd**，选择包含 MDPro3.exe 的目录。以后双击 **管理中心.cmd** |
-| 已有带 `win-x64` 的便携 ZIP | 完整解压，双击 **开始使用.exe**，按[三步上手](QUICKSTART.txt)安装。命令行示例从 `app` 目录执行，用 `.\python\python.exe` 替换 `python` |
 
-在 GitHub 点 **Code → Download ZIP** 得到的是源码，里面没有 `开始使用.exe`。本次更新发布源码，便携版的构建方法见[检查与发布](RELEASING.md)。
+找不到 `开始使用.exe`？GitHub 的 **Code → Download ZIP** 和 **Source code** 都是源码。普通用户请下载上方文件名含 `win-x64` 的 ZIP。RC6 是未签名的候选版，下载后可按发布页核对 SHA256。升级请先备份，解压到新目录，保留旧版和存档。
 
 项目不内置大模型、账号或 API Key。`gpt`、`deepseek`、`gemini` 是席位名。开房之后仍需两个独立的控制端持续接管。可以用同一台电脑上的两个对话，也可以由自己的程序接入标准输入和输出。
 

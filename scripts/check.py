@@ -61,7 +61,7 @@ def package(runtime=None):
     if git('status','--porcelain','--untracked-files=all'):
         raise SystemExit('请先检查未提交的更改。仅打包干净的 HEAD。')
     commit = git('rev-parse','HEAD')
-    name = 'MDPro3-Agent-Bridge-' + ('1.0.0-rc.5-win-x64-' if runtime else '') + commit[:12]
+    name = 'MDPro3-Agent-Bridge-' + ('1.0.0-rc.6-win-x64-' if runtime else '') + commit[:12]
     dest = ROOT/'dist'/(name+'.zip')
     if dest.exists():
         raise SystemExit(f'已有同名包，请先核对并移走 {dest}')
