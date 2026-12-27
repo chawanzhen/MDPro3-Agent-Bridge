@@ -1,5 +1,10 @@
 # MDPro3 Agent Bridge
 
+> [!WARNING]
+> **本项目仅支持 MDPro3，不支持 KONAMI 官方《Yu-Gi-Oh! MASTER DUEL》。**
+>
+> 安装时请选择 `MDPro3.exe`。请勿将桥接插件装入 MASTER DUEL 客户端，也不要用本工具在官方游戏中自动打牌。根据 [KONAMI 使用条款第 3 条和第 15 条](https://store.steampowered.com/eula/1449850_eula_0?eulaLang=schinese)，违规使用自动化工具可能导致**账号被限制、暂停或封禁**。
+
 ## [⬇ 下载 Windows 64 位便携版 · 1.0.0 RC6](https://github.com/chawanzhen/MDPro3-Agent-Bridge/releases/download/v1.0.0-rc.6/MDPro3-Agent-Bridge-1.0.0-rc.6-win-x64.zip)
 
 **全部解压 → 双击「开始使用.exe」→ 选择 MDPro3.exe → 点「安装 / 更新」**。验证通过后，点「打开管理中心」。内置 Python，无需管理员权限。请自备可信的中文 MDPro3 客户端。
