@@ -12,12 +12,13 @@ import subprocess
 import tempfile
 import threading
 import time
+from contextlib import suppress
 from pathlib import Path
 
 from drive import named_room, read_json
 from compatibility import load_native
 from ydk import deck_packet, duel_cards
-from session import check_listener, face_up, server_library
+from session import STATE_PUBLISH_TIMEOUT, check_listener, face_up, server_library
 from session import GAME, RUNTIME, PHASE, POSITIONS, ZONES, Session, card_names, fixed_name, i32, independent_port, recv_packet, u32, write_json, write_replay
 
 
@@ -292,7 +293,9 @@ def run_room(output, deck_a, deck_b, *, players=DEFAULT_PLAYERS, port=0, first=N
             write_json(output/'error.json', {'error':'房间已中止，请主持人检查裁判日志'})
             for key in players:
                 state = read_json(output/key/'state.json', {})
-                write_json(output/key/'state.json', {**state, 'phase':'stopped', 'decision':None})
+                # drive.py checks the room error first, even if one seat file remains locked.
+                with suppress(PermissionError):
+                    write_json(output/key/'state.json', {**state, 'phase':'stopped', 'decision':None})
             table.update_room(room)
             raise
         write_json(output/'result.json', result)
@@ -325,7 +328,8 @@ def play_room(output, decks, room, first_index, table, require_loopback=False):
                 try:
                     if not seat.winner or not seat.replay_ready:
                         seat.pending = None
-                        seat.status('stopped')
+                        with suppress(PermissionError):
+                            seat.status('stopped')
                 finally:
                     seat.cards.close()
                     seat.wire.close()
@@ -386,7 +390,7 @@ def play_room(output, decks, room, first_index, table, require_loopback=False):
                         pass
             for thread in threads:
                 if thread.ident is not None:
-                    thread.join(2)
+                    thread.join(STATE_PUBLISH_TIMEOUT + 1)
             dll.stop_server()
             server.join(3)
             os.chdir(origin)

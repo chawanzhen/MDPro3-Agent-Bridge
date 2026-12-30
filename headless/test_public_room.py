@@ -1,18 +1,78 @@
+import io
 import json
 import os
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
+from contextlib import ExitStack
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
-from session import BASE, Session, i32
+from drive import next_window, terminal
+from session import BASE, Session, i32, write_json
 from test_pvp_room import deck_args, read, wait_for
 
 
 class PublicRoomTest(unittest.TestCase):
+    @unittest.skipUnless(os.name=='nt','Windows file sharing')
+    def test_reader_holding_previous_state_does_not_drop_battle_prompt(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root/'state.json'
+            write_json(path,{'phase':'running','decision':None})
+            seat = Session.__new__(Session)
+            seat.output, seat.player_name, seat.publish_live_status = root, 'DeepSeek', False
+            seat.lock, seat.origin, seat.wire = threading.Lock(), time.perf_counter(), io.StringIO()
+            seat.winner = seat.previous_digest = seat.plan_stopped = None
+            seat.public_state = lambda: {}
+            seat.pending = {'id':108,'kind':10,'choices':['攻击','结束战斗']}
+            with path.open('rb') as reader:
+                release = threading.Timer(.8,reader.close)
+                release.start()
+                try:
+                    seat.status('decision')
+                finally:
+                    release.join()
+            view = next_window(root,None,107,False,0,None)
+            self.assertEqual((view['id'],view['choices']),(108,['[0] 攻击','[1] 结束战斗']))
+            recovery = json.loads(seat.wire.getvalue())
+            self.assertEqual(recovery['prompt_id'],108)
+            self.assertGreater(recovery['attempts'],1)
+            self.assertGreater(recovery['elapsed_ms'],0)
+            self.assertFalse((root/'choice.json').exists())
+            self.assertFalse((root/'state.tmp').exists())
+
+    @unittest.skipUnless(os.name=='nt','Windows file sharing')
+    def test_locked_seat_does_not_mask_room_stop_or_leave_peer_waiting(self):
+        from pvp_room import run_room
+        with tempfile.TemporaryDirectory() as tmp, ExitStack() as handles:
+            root = Path(tmp)/'room'
+            deck = '1\n'*40
+            cards = {1:dict(type=1,name='test',alias=0)}
+            path = root/'gpt/state.json'
+
+            def locked(*args):
+                handles.enter_context(path.open('rb'))
+                write_json(path,{'phase':'decision','decision':{'id':108}})
+
+            with patch('pvp_room.duel_cards',return_value=cards), patch('pvp_room.wait_for_players',locked):
+                with self.assertRaises(PermissionError) as failure:
+                    run_room(root,deck,deck,lobby_id='test')
+            self.assertEqual(read(root/'referee/error.json')['error'],str(failure.exception))
+            self.assertNotIn('state.json',str(read(root/'error.json')))
+            room = read(root/'room.json')
+            self.assertEqual(room['phase'],'stopped')
+            self.assertEqual(read(root/'public.json')['phase'],'stopped')
+            self.assertEqual(read(root/'deepseek/state.json')['phase'],'stopped')
+            self.assertEqual(read(path)['phase'],'waiting')
+            for seat in ('gpt','deepseek'):
+                self.assertEqual(terminal(root/seat,room)['phase'],'stopped')
+            self.assertFalse((root/'result.json').exists())
+
     def test_hidden_slots_and_control_changes_for_both_first_players(self):
         for me in (0,1):
             seat = Session.__new__(Session)

@@ -1,5 +1,13 @@
 # 更新记录
 
+## 1.0.0 RC7 · 修复无窗口对战意外中止
+
+[下载 Windows x64 便携版](https://github.com/chawanzhen/MDPro3-Agent-Bridge/releases/download/v1.0.0-rc.7/MDPro3-Agent-Bridge-1.0.0-rc.7-win-x64.zip) · [发布说明与校验值](https://github.com/chawanzhen/MDPro3-Agent-Bridge/releases/tag/v1.0.0-rc.7)
+
+- Windows 暂时拒绝替换席位的 `state.json` 时，桥接会在约 2 秒内重试发布同一份局面。文件恢复可写后继续原题，不重发动作，不改变模型授权。
+- 持续失败时，两席控制端都会收到 `stopped`。主持人可在 `referee/error.json` 查看错误、尝试次数和耗时。已恢复的重试记录在对应席位的 `wire.jsonl` 中。
+- 原生双席机械联调在提交后、连锁询问和战斗选择时模拟文件占用。与无占用对照局相比，34 条引擎回复逐条一致，两席均生成回放。
+
 ## 1.0.0 RC6 · Windows 便携版与双席授权更新
 
 [下载 Windows x64 便携版](https://github.com/chawanzhen/MDPro3-Agent-Bridge/releases/download/v1.0.0-rc.6/MDPro3-Agent-Bridge-1.0.0-rc.6-win-x64.zip) · [发布说明与校验值](https://github.com/chawanzhen/MDPro3-Agent-Bridge/releases/tag/v1.0.0-rc.6)

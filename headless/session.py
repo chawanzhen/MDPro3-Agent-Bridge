@@ -37,6 +37,7 @@ PROMPTS = {10:'战斗', 11:'主要', 12:'发动效果', 13:'是非', 14:'选项'
            25:'排序', 26:'选择素材', 141:'宣言属性', 142:'宣言卡名', 143:'宣言数字', 144:'宣言卡名'}
 ZONES = {1:'D',2:'H',4:'M',8:'S',16:'G',32:'B',64:'E',128:'X'}
 POSITIONS = {1:'攻',2:'里攻',4:'守',8:'里守'}
+STATE_PUBLISH_TIMEOUT = 2.0
 
 
 def u32(data, offset=0):
@@ -136,16 +137,30 @@ def write_replay(path, messages):
 
 
 def write_json(path, value):
+    """Publish atomically and return timing details only if replacement needed retries."""
     temporary = path.with_suffix('.tmp')
     temporary.write_text(json.dumps(value, ensure_ascii=False, indent=2), encoding='utf-8')
-    for attempt in range(40):
+    # Windows readers can temporarily prevent replacement. Retry only this complete snapshot.
+    live_state = path.name == 'state.json' and value.get('phase') not in ('stopped','blocked')
+    started = time.perf_counter()
+    attempts = 0
+    while True:
+        attempts += 1
         try:
             os.replace(temporary, path)
-            return
-        except PermissionError:
-            if attempt == 39:
-                raise
-            time.sleep(.01)
+            break
+        except PermissionError as error:
+            if not live_state:
+                if attempts >= 40:
+                    raise
+                time.sleep(.01)
+                continue
+            elapsed = time.perf_counter() - started
+            if elapsed >= STATE_PUBLISH_TIMEOUT:
+                raise PermissionError(f'State publish failed after {elapsed:.3f}s ({attempts} attempts): {error}') from error
+            time.sleep(min(.01 if attempts < 40 else .05, STATE_PUBLISH_TIMEOUT - elapsed))
+    if attempts > 1:
+        return dict(attempts=attempts,elapsed_ms=round((time.perf_counter()-started)*1000,2))
 
 
 def timing_summary(series):
@@ -627,7 +642,8 @@ class Session:
             status['plan_stopped'] = self.plan_stopped
         if prompt and self.previous_digest:
             status['previous_digest'] = self.previous_digest
-        write_json(self.output/'state.json',status)
+        if retry := write_json(self.output/'state.json',status):
+            self.log(self.wire,event='state publish recovered',phase=state,prompt_id=prompt and prompt['id'],**retry)
         if self.publish_live_status:
             write_json(BASE/'live-status.json',status|{'run':self.output.name})
 

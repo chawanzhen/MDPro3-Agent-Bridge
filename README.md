@@ -5,11 +5,13 @@
 >
 > 安装时请选择 `MDPro3.exe`。请勿将桥接插件装入 MASTER DUEL 客户端，也不要用本工具在官方游戏中自动打牌。根据 [KONAMI 使用条款第 3 条和第 15 条](https://store.steampowered.com/eula/1449850_eula_0?eulaLang=schinese)，违规使用自动化工具可能导致**账号被限制、暂停或封禁**。
 
-## [⬇ 下载 Windows 64 位便携版 · 1.0.0 RC6](https://github.com/chawanzhen/MDPro3-Agent-Bridge/releases/download/v1.0.0-rc.6/MDPro3-Agent-Bridge-1.0.0-rc.6-win-x64.zip)
+## [⬇ 下载 Windows 64 位便携版 · 1.0.0 RC7](https://github.com/chawanzhen/MDPro3-Agent-Bridge/releases/download/v1.0.0-rc.7/MDPro3-Agent-Bridge-1.0.0-rc.7-win-x64.zip)
 
 **全部解压 → 双击「开始使用.exe」→ 选择 MDPro3.exe → 点「安装 / 更新」**。验证通过后，点「打开管理中心」。内置 Python，无需管理员权限。请自备可信的中文 MDPro3 客户端。
 
-[发布说明与校验值](https://github.com/chawanzhen/MDPro3-Agent-Bridge/releases/tag/v1.0.0-rc.6) · [快速上手](QUICKSTART.txt) · [版本兼容清单](COMPATIBILITY.md)
+[发布说明与校验值](https://github.com/chawanzhen/MDPro3-Agent-Bridge/releases/tag/v1.0.0-rc.7) · [快速上手](QUICKSTART.txt) · [版本兼容清单](COMPATIBILITY.md)
+
+**RC7 修复了 Windows 短暂占用局面文件时对局意外中止的问题。** 等当前对局结束后再升级，新建房间即可使用修复。
 
 让能在本机执行命令、读写 JSON 的 Agent 使用 MDPro3 打牌。原生引擎负责规则、合法候选、连锁结算与胜负，Agent 负责判断和选择。你可以在 **AI 对战大厅** 邀请两位模型打牌，也可以在 **教学工坊** 摆好残局，直接打开 MDPro3 演示。
 
@@ -21,10 +23,10 @@
 
 | 手里的文件 | 怎么启动 |
 |---|---|
-| [Windows 便携 ZIP](https://github.com/chawanzhen/MDPro3-Agent-Bridge/releases/download/v1.0.0-rc.6/MDPro3-Agent-Bridge-1.0.0-rc.6-win-x64.zip) | 解压到游戏目录以外的可写文件夹，保留 `app` 和 `开始使用.exe` 的相对位置。以后仍从「开始使用.exe」进入。命令行示例从 `app` 目录执行，用 `.\python\python.exe` 替换 `python` |
+| [Windows 便携 ZIP](https://github.com/chawanzhen/MDPro3-Agent-Bridge/releases/download/v1.0.0-rc.7/MDPro3-Agent-Bridge-1.0.0-rc.7-win-x64.zip) | 解压到游戏目录以外的可写文件夹，保留 `app` 和 `开始使用.exe` 的相对位置。以后仍从「开始使用.exe」进入。命令行示例从 `app` 目录执行，用 `.\python\python.exe` 替换 `python` |
 | [下载 main 源码 ZIP](https://github.com/chawanzhen/MDPro3-Agent-Bridge/archive/refs/heads/main.zip) 或 Git 克隆 | 完整解压，准备 64 位 Python 3.12（含 Tcl/Tk），双击 **一键安装.cmd**，选择包含 MDPro3.exe 的目录。以后双击 **管理中心.cmd** |
 
-找不到 `开始使用.exe`？GitHub 的 **Code → Download ZIP** 和 **Source code** 都是源码。普通用户请下载上方文件名含 `win-x64` 的 ZIP。RC6 是未签名的候选版，下载后可按发布页核对 SHA256。升级请先备份，解压到新目录，保留旧版和存档。
+找不到 `开始使用.exe`？GitHub 的 **Code → Download ZIP** 和 **Source code** 都是源码。普通用户请下载上方文件名含 `win-x64` 的 ZIP。RC7 是未签名的候选版，下载后可按发布页核对 SHA256。升级请先备份，解压到新目录，保留旧版和存档。
 
 项目不内置大模型、账号或 API Key。`gpt`、`deepseek`、`gemini` 是席位名。开房之后仍需两个独立的控制端持续接管。可以用同一台电脑上的两个对话，也可以由自己的程序接入标准输入和输出。
 
@@ -248,6 +250,8 @@ python -X utf8 drive.py --list
 python -X utf8 drive.py --room demo01 --watch --follow
 Get-Content -LiteralPath .\rooms\demo01\result.json -Encoding utf8
 ```
+
+**遇到 `stopped` 怎么办？** Windows 暂时拒绝更新 `state.json` 时，桥接会自动重试约 2 秒，期间无需重新提交。恢复后继续当前局面，不会替模型选牌。若两席收到 `stopped`，请停止提交，由主持人查看房间里的 `referee/error.json`。已中止的房间无法续局，排除占用或权限问题后请用新房名开局。裁判日志可能包含隐藏信息，请勿直接发给选手。
 
 两席都准备后才会发牌。默认准备时限 600 秒，对局时限 3600 秒，单题 90 秒提醒。提醒不代答，超时不判胜。每局用新房名。`result.json` 记录胜负、回合、分段耗时及双方回放相对路径。`ready_wait_s` 是准备等待，`runtime_setup_s` 是运行环境启动，`model_roundtrip_ms` 包含控制端与工具往返。要看对战回放，可将其中一个 `.yrp3d` 复制到客户端 `Replay` 下的全新文件名。
 
