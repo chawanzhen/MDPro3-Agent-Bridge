@@ -7,7 +7,7 @@ from pathlib import Path
 
 from session import GAME, RUNTIME, PROMPTS, u32
 from compatibility import load_native
-from ydk import EXTRA, read as read_ydk
+from ydk import CORE_SCRIPTS, EXTRA, read as read_ydk, required_script, script_error, verify_scripts
 
 # zone, default position, permitted positions, number of slots (0 = ordered pile)
 ZONES = {
@@ -59,6 +59,7 @@ def prepare(scene, cards):
     saved = {'mode':mode, 'seed':integer(scene.get('seed',1),1,0xffffffff)}
     expected = {}
     shared = set()
+    scripts = set()
     setup = ['Debug.ReloadFieldBegin(DUEL_ATTACK_FIRST_TURN,5)']
     for side, key in enumerate(('a','b')):
         source = scene.get(key)
@@ -92,8 +93,12 @@ def prepare(scene, cards):
                     if code not in pile:
                         raise ValueError(f'{key} 的牌表中没有剩余的 {code}，请核对卡号和数量')
                     pile.remove(code)
-                if typ & 0x26 and not any((RUNTIME/f'script/c{c}.lua').is_file() for c in (code,cards[code][1])):
-                    raise ValueError(f'卡号 {code} 缺少效果脚本')
+                script = required_script(code,cards[code][1],typ)
+                if script:
+                    scripts.add(script)
+                    path = RUNTIME/'script'/script
+                    if not path.is_file() or not path.stat().st_size:
+                        raise ValueError(script_error(code,cards[code][0],script))
                 slot = integer(item.get('slot',i),0,slots-1) if slots else i
                 label = item.get('position')
                 if label is None and 'position' not in item:
@@ -129,6 +134,7 @@ def prepare(scene, cards):
                     row['proper'] = True
                 rows.append(row)
                 setup.append(f'Debug.AddCard({code},{side},{side},{zone},{slot if slots else 0},{pos},{str(proper).lower()})')
+    verify_scripts(RUNTIME,scripts | CORE_SCRIPTS)
     # aux.BeginPuzzle would force a loss at the end of turn one.
     setup.append("""Debug.ReloadFieldEnd()
 for _,code in ipairs({EFFECT_SKIP_DP,EFFECT_SKIP_SP}) do

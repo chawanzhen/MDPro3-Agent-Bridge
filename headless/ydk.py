@@ -8,6 +8,7 @@ from pathlib import Path
 import sqlite3
 import struct
 
+CORE_SCRIPTS = {'constant.lua','procedure.lua','utility.lua'}
 EXTRA = 0x40 | 0x2000 | 0x800000 | 0x4000000
 ZONES = {'deck':'主卡组','extra':'额外卡组','side':'副卡组'}
 
@@ -53,7 +54,41 @@ def duel_cards(game, root):
     from setup_runtime import check_runtime
     require_current(game,root,full=False)
     check_runtime(root)
+    verify_scripts(root,CORE_SCRIPTS)
     return card_index(root)
+
+
+def required_script(code, alias, typ):
+    pendulum = 0x1000000
+    if typ & 0x4000 or not typ & (0x26 | EXTRA | pendulum | 0x80):
+        return None
+    artwork = alias and abs(code-alias)<20 and code!=5405695
+    return f'c{alias if artwork else code}.lua'
+
+
+def verify_scripts(root, scripts):
+    from compatibility import digest
+    try:
+        manifest = json.loads((root/'inventory.json').read_text(encoding='utf8'))
+        for name in sorted(scripts):
+            key = 'script/'+name
+            if digest(root/key)!=manifest[key][1]:
+                raise ValueError(f'脚本 {name} 内容已改变，请点「安装 / 更新」修复。')
+    except (OSError,KeyError,IndexError,TypeError,json.JSONDecodeError) as exc:
+        raise ValueError('无法核对本局脚本，请点「安装 / 更新」修复。') from exc
+
+
+def mark_missing_scripts(root, cards):
+    from setup_runtime import script_files
+    files = script_files(root/'script')
+    for code,card in cards.items():
+        name = required_script(code,card['alias'],card['type'])
+        if name and (name not in files or not files[name][0]):
+            card['missing_script'] = name
+
+
+def script_error(code, name, script):
+    return f'{name}（{code}）缺少有效脚本 {script}，请修复客户端资源后点「安装 / 更新」'
 
 
 def card_index(root):
@@ -62,6 +97,7 @@ def card_index(root):
         with closing(sqlite3.connect(file.as_uri()+'?mode=ro',uri=True)) as db:
             for code,name,alias,typ in db.execute('SELECT d.id,t.name,d.alias,d.type FROM datas d JOIN texts t ON d.id=t.id'):
                 cards[code] = dict(name=name,alias=alias,type=typ)
+    mark_missing_scripts(root,cards)
     return cards
 
 
@@ -109,6 +145,8 @@ def review(piles, cards, limits=None):
             if not card:
                 issues.append(f'{ZONES[zone]}未知卡号 {code}')
                 continue
+            if card.get('missing_script'):
+                issues.append(script_error(code,card['name'],card['missing_script']))
             typ = card['type']
             if typ & 0x4000 or (zone!='side' and bool(typ & EXTRA)!=(zone=='extra')):
                 issues.append(f'{card["name"]}（{code}）不能放入{ZONES[zone]}')
@@ -125,14 +163,21 @@ def review(piles, cards, limits=None):
                 sha256=hashlib.sha256(encode(piles)).hexdigest())
 
 
-def deck_packet(path, cards=None, *, inline=False):
+def deck_packet(path, cards=None, *, inline=False, runtime=None):
     piles = parse(path) if inline else read(path)
     if cards is None:
-        from session import RUNTIME
-        cards = card_index(RUNTIME)
+        if runtime is None:
+            from session import RUNTIME
+            runtime = RUNTIME
+        cards = card_index(runtime)
     result = review(piles,cards)
     if result['issues']:
         raise ValueError('；'.join(result['issues'][:8]))
+    if runtime is not None:
+        scripts = {required_script(n,cards[n]['alias'],cards[n]['type']) for ids in piles.values() for n in ids}
+        scripts.discard(None)
+        if scripts:
+            verify_scripts(runtime,scripts)
     return encode(piles)
 
 

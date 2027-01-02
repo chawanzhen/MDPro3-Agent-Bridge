@@ -6,6 +6,7 @@ import json
 import os
 import re
 import sqlite3
+import struct
 import subprocess
 import sys
 from contextlib import closing
@@ -78,18 +79,76 @@ def check_binary(path, *, x64=False):
             raise ValueError(f'{path.name} 需要 Windows x64 版本')
 
 
-def sources(game, *, script=None, full=True):
+def ntfs_stamp(folder):
+    """Read FILE_FULL_DIR_INFO in batches. ChangeTime survives restoring LastWriteTime."""
+    if os.name!='nt':
+        return None
+    kernel = ctypes.WinDLL('kernel32',use_last_error=True)
+    kernel.CreateFileW.restype = ctypes.c_void_p
+    handle = ctypes.c_void_p(kernel.CreateFileW(str(folder),1,7,None,3,0x02000000,None))
+    if handle.value==ctypes.c_void_p(-1).value:
+        return None
+    try:
+        fs = ctypes.create_unicode_buffer(32)
+        if not kernel.GetVolumeInformationByHandleW(handle,None,0,None,None,None,fs,len(fs)) or fs.value!='NTFS':
+            return None
+        buffer = ctypes.create_string_buffer(65536)
+        file_full_directory_info = 14
+        header = struct.Struct('<I4xq8xqqq8xII4x')
+        records = {}
+        while kernel.GetFileInformationByHandleEx(handle,file_full_directory_info,buffer,len(buffer)):
+            offset = 0
+            while True:
+                step,created,written,changed,size,attrs,length = header.unpack_from(buffer,offset)
+                start = offset+header.size
+                name = buffer[start:start+length].decode('utf-16le')
+                if name not in ('.','..'):
+                    if not changed or attrs & 0x400:
+                        return None
+                    records[name] = (created,written,changed,size,attrs)
+                if not step:
+                    break
+                offset += step
+        if ctypes.get_last_error()!=18 or not records:
+            return None
+        return hashlib.sha256(json.dumps(records,sort_keys=True).encode()).hexdigest()
+    except (OSError,UnicodeError,struct.error):
+        return None
+    finally:
+        kernel.CloseHandle(handle)
+
+
+def directory_digest(script, files, legacy):
+    names = sorted(files)
+    def batch(group):
+        return [digest(script/name) for name in group]
+    step = max(1,(len(names)+3)//4)
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        groups = pool.map(batch,(names[i:i+step] for i in range(0,len(names),step)))
+        hashes = [value for group in groups for value in group]
+    if legacy:
+        metadata = json.dumps(files,sort_keys=True).encode()
+        return {'metadata':hashlib.sha256(metadata).hexdigest(),
+                'sha256':hashlib.sha256(''.join(hashes).encode()).hexdigest()}
+    return {'sha256':hashlib.sha256(json.dumps(dict(zip(names,hashes))).encode()).hexdigest()}
+
+
+def sources(game, *, script=None, previous=None, full=True):
     from setup_runtime import script_source, script_files
     script = script or script_source(game)
     key = script.relative_to(game).as_posix()
     if script.is_dir():
+        old = (previous or {}).get(key)
+        if not isinstance(old,dict):
+            old = {}
+        stamp = ntfs_stamp(script) if not full or not old else None
         files = script_files(script)
-        metadata = json.dumps(files,sort_keys=True).encode()
-        value = {'metadata':hashlib.sha256(metadata).hexdigest()}
-        if full:
-            with ThreadPoolExecutor(max_workers=8) as pool:
-                hashes = pool.map(digest,(script/name for name in sorted(files)))
-                value['sha256'] = hashlib.sha256(''.join(hashes).encode()).hexdigest()
+        if stamp and stamp==old.get('change') and re.fullmatch('[0-9a-f]{64}',str(old.get('sha256'))):
+            value = old
+        else:
+            value = directory_digest(script,files,'metadata' in old)
+            if 'metadata' not in old:
+                value['change'] = old.get('change',stamp)
     else:
         value = digest(script)
     result = {key:value}
@@ -144,15 +203,19 @@ def runtime_changes(game, root, *, full=True):
         expected = json.loads(manifest.read_text(encoding='utf8'))
         if not isinstance(expected,dict):
             raise ValueError('脚本清单格式无效')
-        if not full:
-            for value in expected.values():
-                if isinstance(value,dict):
-                    value.pop('sha256',None)
-        if sources(game,full=full)!=expected:
-            changed.append('Data/script.zip 或 Expansions' if 'Data/script.zip' in expected else '脚本来源或 Expansions')
+        actual = sources(game,previous=expected,full=full)
+        changed.extend(sorted(k for k in actual.keys() | expected.keys()
+                              if k not in actual or k not in expected or actual[k]!=expected[k]))
     else:
         changed.append('旧运行目录缺少 sources.json，无法核对脚本和扩展包版本')
     return changed
+
+
+class ResourceMismatch(ValueError):
+    def __init__(self, changes):
+        self.changes = changes
+        super().__init__('游戏资源与运行目录不一致，请点「安装 / 更新」重建环境。旧目录会保留。'
+                         +'、'.join(changes[:8]))
 
 
 def require_current(game, runtime, *, full=True):
@@ -161,8 +224,7 @@ def require_current(game, runtime, *, full=True):
     except (OSError,ValueError) as exc:
         raise ValueError('无法核对资源清单，请点「安装 / 更新」重建环境。') from exc
     if changed:
-        raise ValueError('游戏资源与运行目录不一致，请点「安装 / 更新」重建环境。旧目录会保留。'
-                         +'、'.join(changed))
+        raise ResourceMismatch(changed)
     if full:
         check_inventory(runtime,full=True)
 
@@ -213,6 +275,8 @@ def inspect_mode(game, runtime, mode, *, full=True):
                 db.execute(f'SELECT d.id,t.name,{columns} FROM datas d JOIN texts t USING(id) LIMIT 1')
             require_current(game,runtime,full=full)
     except (OSError,ValueError,sqlite3.Error,subprocess.TimeoutExpired) as error:
+        if isinstance(error,ResourceMismatch):
+            result['changes'] = error.changes
         result['errors'].append(str(error))
     result['status'] = 'blocked' if result['errors'] else 'review' if result['warnings'] else 'matched'
     return result

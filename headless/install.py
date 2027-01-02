@@ -13,10 +13,12 @@ import uuid
 import zipfile
 from pathlib import Path
 
-from compatibility import check_binary, digest, inspect_mode, require_current, version_hint
+from compatibility import ResourceMismatch, check_binary, digest, inspect_mode, require_current, version_hint
 from drive import write_atomic
+from health import GUIDE, Health
+from ydk import card_index
 from local_paths import paths
-from setup_runtime import check_runtime, prepare, required, script_source
+from setup_runtime import check_runtime, prepare, required, script_source, unpack, unpack_expansion
 
 BASE = Path(__file__).resolve().parent
 ERRORS = (OSError, RuntimeError, ValueError, sqlite3.Error, zipfile.BadZipFile, subprocess.SubprocessError)
@@ -55,16 +57,37 @@ def reusable(game, runtime):
         return False
 
 
-def setup(game, install, report=print):
+def setup(game, install, report=print, *, update=None):
+    health = Health(update)
+    try:
+        result = _setup(game,install,report,health)
+    except ERRORS as exc:
+        hint = health.fail(exc)
+        if update is None:
+            report(hint)
+        raise
+    health.finish(install)
+    return result
+
+
+def _setup(game, install, report, health):
     game = game.resolve()
     if not (game/'MDPro3.exe').is_file():
         raise ValueError('请选择包含 MDPro3.exe 的游戏文件夹。')
     if game in BASE.parents or game==BASE:
+        health.stage = 'setup'
         raise ValueError('请将桥接项目放在游戏目录以外，避免客户端升级时覆盖项目。')
     check_binary(game/'MDPro3.exe',x64=True)
+    health.set('client','ok','已识别 Windows x64',f'{game}  ·  {version_hint(game) or "版本未知"}')
+    health.stage = 'cards'
     required(game,['Data/lflist_merged.conf','Data/locales/zh-CN/cards.cdb','Data/locales/zh-CN/strings.conf'])
     report(f'客户端  {version_hint(game) or "版本未知"}    Python {sys.version.split()[0]} x64')
-    report(f'卡片脚本  {script_source(game).relative_to(game).as_posix()}')
+    health.set('cards','pending','已找到文件，待校验')
+    health.stage = 'scripts'
+    source = script_source(game)
+    health.set('scripts','pending','已找到来源，待校验',source.relative_to(game).as_posix())
+    health.stage = 'setup'
+    report(f'卡片脚本  {source.relative_to(game).as_posix()}')
     try:
         with tempfile.TemporaryDirectory(dir=BASE) as tmp:
             probe = Path(tmp)/'test'
@@ -83,11 +106,32 @@ def setup(game, install, report=print):
         report('正在从本机客户端提取资源，生成逐文件校验清单…')
         with tempfile.TemporaryDirectory(dir=BASE,prefix='setup-') as tmp:
             staged = Path(tmp)/'runtime'
-            prepare(game,staged)
-            validate(game,staged,report)
+            try:
+                prepare(game,staged)
+            except (ValueError,zipfile.BadZipFile,sqlite3.Error) as exc:
+                if isinstance(exc,sqlite3.Error):
+                    health.stage = 'cards'
+                elif '.ypk' in str(exc).lower() or '.cdb' in str(exc).lower():
+                    health.stage = 'expansions'
+                elif '脚本' in str(exc) or 'script' in str(exc):
+                    health.stage = 'scripts'
+                raise
+            validate(game,staged,report,health=health)
+            health.stage = 'setup'
             staged.rename(runtime)
     else:
-        validate(game,runtime,report,full=not install)
+        health.stage = 'scripts'
+        if source.is_file():
+            try:
+                unpack(source)
+            except zipfile.BadZipFile as exc:
+                raise ValueError(f'无法读取 {source.relative_to(game).as_posix()}，请修复客户端资源。') from exc
+        health.stage = 'expansions'
+        for pack in sorted((game/'Expansions').glob('*.ypk')):
+            unpack_expansion(pack)
+        health.stage = 'setup'
+        validate(game,runtime,report,full=not install,health=health)
+        health.stage = 'setup'
     report(f'运行目录  {runtime}')
     if install:
         location = runtime.name if runtime.parent==BASE else str(runtime)
@@ -98,12 +142,32 @@ def setup(game, install, report=print):
     return game,runtime
 
 
-def validate(game, runtime, report, *, full=True):
+def validate(game, runtime, report, *, full=True, health=None):
+    health = health or Health(None)
     verified = False
     report('正在完整校验脚本与扩展文件…' if full else '脚本与扩展文件已完整核对，复用现有环境。')
     for mode,label in [('lesson','教学核心'),('server','无窗口对战'),('window','窗口桥接（可选）')]:
+        health.stage = mode
         row = inspect_mode(game,runtime,mode,full=full and not verified)
+        if row.get('changes'):
+            health.stage = 'setup'
+            changes = row['changes']
+            groups = {}
+            for name in changes:
+                if name.startswith('Expansions/'):
+                    key = 'expansions'
+                elif name.startswith(('Data/locales/','Data/lflist')):
+                    key = 'cards'
+                else:
+                    key = 'scripts'
+                groups.setdefault(key,[]).append(name)
+            for key,files in groups.items():
+                health.set(key,'error','资源已变化',str(ResourceMismatch(files)))
+            raise ResourceMismatch(changes)
         if row['errors']:
+            optional = mode=='window' and not (game/'BepInEx/plugins/PlayerBridge.dll').is_file()
+            health.set(mode,'optional' if optional else 'error','未配置' if optional else '检查未通过',
+                       GUIDE[mode]+'\n'+'；'.join(row['errors']))
             report('可选组件  '+label+'不可用。'+'；'.join(row['errors']))
             continue
         if row['warnings']:
@@ -112,13 +176,41 @@ def validate(game, runtime, report, *, full=True):
             report(label+'文件检查通过。')
         if mode in ('lesson','server') and not verified:
             report(row['check'])
+            health.stage = 'cards'
+            cards = card_index(runtime)
+            health.set('cards','ok',f'已载入 {len(cards):,} 张',row['check']+'。显示数量包含扩展，按卡号去重。')
+            count = sum(1 for p in (game/'Expansions').glob('*') if p.suffix.lower() in ('.ypk','.cdb') and p.is_file())
+            health.set('expansions','ok' if count else 'optional',f'已核对 {count} 份' if count else '未使用扩展',
+                       '检查扩展来源和运行副本，未逐卡测试效果。' if count else '使用基础卡库时无需额外安装扩展。')
+            health.stage = 'scripts'
+            missing = [f"{c['name']}（{n}）" for n,c in cards.items() if c.get('missing_script')]
+            source = row.get('scripts','')
+            if missing:
+                health.set('scripts','warn',f'{len(missing)} 张卡缺脚本',
+                           GUIDE['scripts']+'\n'+'、'.join(missing[:8])+'\n'+source)
+                report(f'脚本需复验  缺少或为空的卡片脚本涉及 {len(missing)} 张卡，例如{"、".join(missing[:3])}。'
+                       '涉及这些卡的对局无法开始。请修复客户端资源后点「安装 / 更新」。')
+            else:
+                health.set('scripts','ok','已找到所需脚本',source+'  ·  已核对所需文件存在且非空，未逐卡实测。')
+                report('卡库所需脚本均已找到且非空。')
             verified = True
+        health.stage = mode
         if mode=='lesson':
             report('正在校验五步教学局与回放…')
             verify_demo(game,runtime)
             report('原生教学验证通过，5 步正常终局，回放校验成功。')
+        summary,detail = {
+            'lesson':('5 步教学通过','原生教学演示正常终局，回放已校验。'),
+            'server':('文件检查通过','已核对服务端文件和必要接口。未开房，未发牌。'),
+            'window':('文件检查通过','尚未连接游戏。请按 bridge/README.md 启动后执行 player.ps1 probe。')
+        }[mode]
+        warnings = row['warnings']
+        health.set(mode,'warn' if warnings else 'ok',summary+('，需复验' if warnings else ''),
+                   detail+'；'.join(warnings))
         if mode=='server' and row.get('build')!='loopback-local':
             report('开房提示  请先限制外部入站连接，或使用仅本机服务端。')
+    health.stage = 'setup'
+    health.extras(BASE,game,runtime)
     if not shutil.which('powershell.exe'):
         report('启动提示  未找到 Windows PowerShell，请在启动游戏前检查系统路径。')
     if not shutil.which('node'):
@@ -126,6 +218,8 @@ def validate(game, runtime, report, *, full=True):
     if not (BASE/'bin/Release/net9.0/WindBot.dll').is_file() or not shutil.which('dotnet'):
         report('可选组件  WindBot 单人对练未就绪，不影响工坊和双席对战。')
     if not verified:
+        if not runtime.is_dir():
+            raise ValueError('尚未安装当前游戏的运行环境，请先点「安装 / 更新」（源码版点「一键安装」）。')
         raise ValueError('教学和对战环境均未通过。请核对客户端并点「安装 / 更新」修复。')
 
 def wizard(initial):
@@ -134,7 +228,7 @@ def wizard(initial):
     from tkinter.scrolledtext import ScrolledText
 
     app = tk.Tk()
-    app.title('MDPro3 Agent Bridge  ·  安装与诊断')
+    app.title('MDPro3 Agent Bridge  ·  RC10  ·  安装与诊断')
     app.configure(bg='#f1f5fa')
     app.option_add('*Font','{Microsoft YaHei UI} 10')
     app.columnconfigure(0,weight=1)
@@ -161,9 +255,54 @@ def wizard(initial):
              font=('Microsoft YaHei UI',11,'bold')).grid(row=2,column=0,columnspan=2,sticky='w',pady=(8,6))
     bar = ttk.Progressbar(panel,mode='indeterminate')
     bar.grid(row=3,column=0,columnspan=2,sticky='ew',pady=(0,10))
-    log = ScrolledText(panel,width=74,height=13,padx=14,pady=12,wrap='char',relief='flat',
+    tabs = ttk.Notebook(panel)
+    tabs.grid(row=4,column=0,columnspan=2,sticky='nsew')
+    overview = tk.Frame(tabs,bg='white')
+    overview.columnconfigure(0,weight=1)
+    overview.rowconfigure(0,weight=1)
+    tabs.add(overview,text='  环境检查  ')
+    ttk.Style().configure('Health.Treeview',rowheight=28)
+    table = ttk.Treeview(overview,columns=('module','state','result'),show='headings',
+                         style='Health.Treeview',height=9,selectmode='browse')
+    for key,title,width in [('module','检测项目',148),('state','状态',100),('result','结果 · 选中一项查看说明',350)]:
+        table.heading(key,text=title,anchor='w')
+        table.column(key,width=width,stretch=key=='result')
+    scroll = ttk.Scrollbar(overview,command=table.yview)
+    table.configure(yscrollcommand=scroll.set)
+    table.grid(row=0,column=0,sticky='nsew')
+    scroll.grid(row=0,column=1,sticky='ns')
+    detail = ScrolledText(overview,height=3,width=58,padx=10,pady=6,wrap='char',relief='flat',
+                          bg='#edf4fb',fg='#163758')
+    detail.grid(row=1,column=0,columnspan=2,sticky='ew')
+    def explain(text):
+        detail.configure(state='normal')
+        detail.delete('1.0','end')
+        detail.insert('end',text)
+        detail.configure(state='disabled')
+    states = {'pending':'待检查','ok':'通过','warn':'需确认','error':'未通过','optional':'可选'}
+    for name,color in [('pending','#52687d'),('ok','#12623b'),('warn','#874900'),('error','#b22121'),('optional','#52687d')]:
+        table.tag_configure(name,foreground=color)
+    rows = {}
+    def select_row(event):
+        if table.selection():
+            explain(rows[table.selection()[0]]['detail'])
+    table.bind('<<TreeviewSelect>>',select_row)
+    def update(row):
+        key = row['id']
+        rows[key] = row
+        if key=='setup':
+            status.set(row['summary'])
+            explain(row['detail'])
+            return
+        if not table.exists(key):
+            table.insert('','end',iid=key)
+        table.item(key,values=(row['label'],states[row['state']],row['summary']),tags=(row['state'],))
+        if key in table.selection():
+            explain(row['detail'])
+    log = ScrolledText(tabs,width=74,height=13,padx=14,pady=12,wrap='char',relief='flat',
                   bg='white',fg='#263d56',spacing3=5)
-    log.grid(row=4,column=0,columnspan=2,sticky='nsew')
+    tabs.add(log.master,text='  运行日志  ')
+    tabs.select(log.master)
     log.tag_configure('notice',foreground='#874900')
     log.tag_configure('error',foreground='#b22121')
     log.tag_configure('success',foreground='#12623b')
@@ -183,13 +322,18 @@ def wizard(initial):
     ready = None
     def worker(game,install):
         try:
-            events.put(('done',setup(game,install,lambda line:events.put(('log',line)))))
+            result = setup(game,install,lambda line:events.put(('log',line)),
+                           update=lambda row:events.put(('row',row)))
+            events.put(('done',result))
         except Exception as exc:
             events.put(('error',str(exc) or type(exc).__name__))
     def poll():
         nonlocal ready
         while not events.empty():
             kind,value = events.get()
+            if kind=='row':
+                update(value)
+                continue
             if kind=='log':
                 show(value)
                 continue
@@ -198,11 +342,12 @@ def wizard(initial):
                 widget.configure(state='normal')
             app.protocol('WM_DELETE_WINDOW',app.destroy)
             if kind=='error':
-                status.set('未完成，原有配置保持不变')
+                if 'setup' not in rows:
+                    status.set('检查未完成，请查看运行日志')
+                    explain(value)
                 show(value,'error')
             else:
                 ready = value
-                status.set('检查完成，请查看各模块状态')
                 launch.configure(state='normal')
             return
         app.after(80,poll)
@@ -212,6 +357,9 @@ def wizard(initial):
         if not path.get().strip():
             return
         game = Path(path.get().strip().strip('"'))
+        reset()
+        tabs.select(overview)
+        explain('正在检查本机环境，完整记录见「运行日志」。')
         for widget in (*controls,launch):
             widget.configure(state='disabled')
         app.protocol('WM_DELETE_WINDOW',lambda:status.set('检查进行中，请等待完成后关闭。'))
@@ -237,10 +385,24 @@ def wizard(initial):
     launch = ttk.Button(buttons,text='打开管理中心',command=open_studio,padding=8,state='disabled')
     launch.pack(side='right')
     controls = (entry,select,check,install_button)
-    path.trace_add('write',lambda *_:launch.configure(state='disabled'))
+    def reset(*_):
+        nonlocal ready
+        ready = None
+        launch.configure(state='disabled')
+        rows.clear()
+        table.delete(*table.get_children())
+        status.set('请检查当前选择的游戏目录。')
+        explain('首次使用请点「一键安装」，已安装可点「仅诊断」。')
+        log.configure(state='normal')
+        log.delete('1.0','end')
+        log.configure(state='disabled')
+        tabs.select(overview)
+    path.trace_add('write',reset)
     app.update_idletasks()
-    app.minsize(min(app.winfo_reqwidth(),app.winfo_screenwidth()-40),
-                min(app.winfo_reqheight(),app.winfo_screenheight()-90))
+    width = min(app.winfo_reqwidth(),app.winfo_screenwidth()-40)
+    height = min(app.winfo_reqheight(),app.winfo_screenheight()-100)
+    app.geometry(f'{width}x{height}')
+    app.minsize(min(width,640),min(height,500))
     app.mainloop()
 
 
@@ -252,13 +414,21 @@ def main():
     action.add_argument('--install',action='store_true',help='打开安装窗口')
     action.add_argument('--setup',type=Path,help='直接安装指定的客户端目录')
     action.add_argument('--diagnose',type=Path,help='仅诊断，不保存配置')
+    parser.add_argument('--health',action='store_true',help='逐行输出环境检查 JSON，配合 --setup 或 --diagnose')
     args = parser.parse_args()
+    if args.health and not (args.setup or args.diagnose):
+        parser.error('--health 需要 --setup 或 --diagnose')
     os.environ.pop('MDPRO3_MEMORY_KEY',None)
     if os.name!='nt' or sys.version_info<(3,12) or sys.maxsize<=2**32:
         parser.error('请使用 Windows x64 和 64 位 Python 3.12+')
     if args.setup or args.diagnose:
         try:
-            setup(args.setup or args.diagnose,bool(args.setup))
+            if args.health:
+                def emit(row):
+                    print(json.dumps(row,ensure_ascii=False),flush=True)
+                setup(args.setup or args.diagnose,bool(args.setup),lambda line:emit(dict(log=line)),update=emit)
+            else:
+                setup(args.setup or args.diagnose,bool(args.setup))
         except ERRORS as exc:
             parser.error(str(exc))
         return

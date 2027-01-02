@@ -61,9 +61,15 @@ class CompatibilityTest(unittest.TestCase):
             (root/'sources.json').write_text(manifest,encoding='utf8')
             self.assertEqual(runtime_changes(game,root),[])
             require_current(game,root)
+            (game/'Expansions').mkdir()
+            addon = game/'Expansions/new.ypk'
+            addon.write_bytes(b'new')
+            with self.assertRaisesRegex(ValueError,'Expansions/new.ypk'):
+                require_current(game,root,full=False)
+            addon.unlink()
             (game/'Data/script.zip').write_bytes(b'v2')
             (game/CARDS).write_bytes(b'updated')
-            self.assertEqual(runtime_changes(game,root),[CARDS,'Data/script.zip 或 Expansions'])
+            self.assertEqual(runtime_changes(game,root),[CARDS,'Data/script.zip'])
             with self.assertRaisesRegex(ValueError,'不一致'):
                 require_current(game,root)
             self.assertEqual((root/'sources.json').read_text(encoding='utf8'),manifest)

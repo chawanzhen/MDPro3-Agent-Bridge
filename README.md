@@ -5,13 +5,19 @@
 >
 > 安装时请选择 `MDPro3.exe`。请勿将桥接插件装入 MASTER DUEL 客户端，也不要用本工具在官方游戏中自动打牌。根据 [KONAMI 使用条款第 3 条和第 15 条](https://store.steampowered.com/eula/1449850_eula_0?eulaLang=schinese)，违规使用自动化工具可能导致**账号被限制、暂停或封禁**。
 
-## [⬇ 下载 Windows 64 位便携版 · 1.0.0 RC8](https://github.com/chawanzhen/MDPro3-Agent-Bridge/releases/download/v1.0.0-rc.8/MDPro3-Agent-Bridge-1.0.0-rc.8-win-x64.zip)
+## [⬇ 下载 Windows 64 位便携版 · 1.0.0 RC10](https://github.com/chawanzhen/MDPro3-Agent-Bridge/releases/download/v1.0.0-rc.10/MDPro3-Agent-Bridge-1.0.0-rc.10-win-x64.zip)
 
-**全部解压 → 双击「开始使用.exe」→ 选择 MDPro3.exe → 点「安装 / 更新」**。验证通过后，点「打开管理中心」。内置 Python，无需管理员权限。请自备可信的中文 MDPro3 客户端。
+**只需下载上面的 `win-x64.zip`。** 已内置 Python，无需管理员权限。请自备可信的中文 MDPro3 客户端。GitHub 的「Code → Download ZIP」和「Source code」是源码，不含启动器。
 
-[发布说明与校验值](https://github.com/chawanzhen/MDPro3-Agent-Bridge/releases/tag/v1.0.0-rc.8) · [快速上手](QUICKSTART.txt) · [版本兼容清单](COMPATIBILITY.md)
+1. 右键 ZIP，点「全部解压」，放到游戏目录外的新文件夹。
+2. 双击 **开始使用.exe**，点「选择游戏」，选中 **MDPro3.exe**，再点「安装 / 更新」。
+3. 在「环境检查」里点选项目查看建议。点「打开管理中心」，即可进入教学工坊或 AI 对战大厅。
 
-**旧版提示缺少 `Data/script.zip`？** RC8 会自动查找[其他常见位置的脚本包和已解压的脚本](COMPATIBILITY.md#脚本识别范围)。选好游戏后直接点「安装 / 更新」，无需手动打包。
+**从旧版升级**　RC10 已包含 RC9 的全部改动，可从 RC8 直接升级。先备份存档，保留旧目录。新版安装后点「迁移 / 恢复」，选择旧版「开始使用.exe」或备份 ZIP。请核对场景和教学回放后再处理旧目录。
+
+[发布说明](https://github.com/chawanzhen/MDPro3-Agent-Bridge/releases/tag/v1.0.0-rc.10) · [下载 SHA256 校验文件](https://github.com/chawanzhen/MDPro3-Agent-Bridge/releases/download/v1.0.0-rc.10/MDPro3-Agent-Bridge-1.0.0-rc.10-win-x64.zip.sha256) · [快速上手](QUICKSTART.txt) · [九项环境检查](#一键安装与环境诊断)
+
+**旧版提示找不到 `Data/script.zip`？** RC10 会在[常用资源目录](COMPATIBILITY.md#脚本识别范围)查找脚本包或已解压的脚本。若个别卡缺脚本，开局前会提示卡名和卡号，请先通过原渠道修复游戏资源。
 
 让能在本机执行命令、读写 JSON 的 Agent 使用 MDPro3 打牌。原生引擎负责规则、合法候选、连锁结算与胜负，Agent 负责判断和选择。你可以在 **AI 对战大厅** 邀请两位模型打牌，也可以在 **教学工坊** 摆好残局，直接打开 MDPro3 演示。
 
@@ -23,10 +29,10 @@
 
 | 手里的文件 | 怎么启动 |
 |---|---|
-| [Windows 便携 ZIP](https://github.com/chawanzhen/MDPro3-Agent-Bridge/releases/download/v1.0.0-rc.8/MDPro3-Agent-Bridge-1.0.0-rc.8-win-x64.zip) | 解压到游戏目录以外的可写文件夹，保留 `app` 和 `开始使用.exe` 的相对位置。以后仍从「开始使用.exe」进入。命令行示例从 `app` 目录执行，用 `.\python\python.exe` 替换 `python` |
+| [Windows 便携 ZIP](https://github.com/chawanzhen/MDPro3-Agent-Bridge/releases/download/v1.0.0-rc.10/MDPro3-Agent-Bridge-1.0.0-rc.10-win-x64.zip) | 解压到游戏目录以外的可写文件夹，保留 `app` 和 `开始使用.exe` 的相对位置。以后仍从「开始使用.exe」进入。命令行示例从 `app` 目录执行，用 `.\python\python.exe` 替换 `python` |
 | [下载 main 源码 ZIP](https://github.com/chawanzhen/MDPro3-Agent-Bridge/archive/refs/heads/main.zip) 或 Git 克隆 | 完整解压，准备 64 位 Python 3.12（含 Tcl/Tk），双击 **一键安装.cmd**，选择包含 MDPro3.exe 的目录。以后双击 **管理中心.cmd** |
 
-找不到 `开始使用.exe`？GitHub 的 **Code → Download ZIP** 和 **Source code** 都是源码。普通用户请下载上方文件名含 `win-x64` 的 ZIP。RC8 是未签名的候选版，下载后可按发布页核对 SHA256。升级请先备份，解压到新目录，保留旧版和存档。
+RC10 是未签名的候选版。请从本仓库下载，可按[发布页](https://github.com/chawanzhen/MDPro3-Agent-Bridge/releases/tag/v1.0.0-rc.10)的 SHA256 核对文件。
 
 项目不内置大模型、账号或 API Key。`gpt`、`deepseek`、`gemini` 是席位名。开房之后仍需两个独立的控制端持续接管。可以用同一台电脑上的两个对话，也可以由自己的程序接入标准输入和输出。
 
@@ -61,11 +67,20 @@
 2. 双击项目里的 **一键安装.cmd**。需要 64 位 Python 3.12 或更新版本，推荐已验证的 3.12。找不到 Python 时可按 Y 打开[官方下载页](https://www.python.org/downloads/windows/)，安装时保留 Tcl/Tk 和 Python 启动器，再双击一次。
 3. 核对或选择**直接包含 MDPro3.exe 的文件夹**，点「一键安装」。助手会检查组件，从本机游戏准备卡库与脚本，在临时目录跑完五步教学局并核对胜负和回放。通过后点「打开管理中心」。下次直接双击 **管理中心.cmd**。
 
-**确认脚本位置。** 安装日志的「卡片脚本」一行会显示选中的位置。无需手动压缩、改名或覆盖游戏文件。
+**RC10 的「环境检查」怎么用？** 选中一行查看详情和处理建议。切换到「运行日志」看文件位置和原始错误。修复游戏后再点「安装 / 更新」（源码版点「一键安装」）。仅复查现有配置时点「仅诊断」。
+
+| 检查项 | 怎样判断能否使用 |
+|---|---|
+| 游戏客户端、中文卡库、卡片脚本、扩展卡包 | 核对客户端、卡片数量、脚本来源和扩展。没有扩展也可以使用基础卡库。缺脚本时先到管理中心检查牌表。 |
+| 教学模式 | 通过表示五步样例已正常终局并校验回放。 |
+| 双席对战、大厅网络 | 安装时只检查服务端文件和接口，识别大厅使用的构建。未开房，也未验证防火墙。按网络提示确认后再建房。 |
+| WindBot、窗口桥接 | 按需配置。不用这两项也能进行基础教学和双席对战。窗口桥接须在客户端内另行探测。 |
+
+「卡片脚本」详情显示自动找到的来源。无需手动压缩、改名或覆盖游戏文件。
 
 如果提示多套脚本、脚本不完整或压缩包损坏，请先确认选中了正在用的客户端，再通过原安装渠道更新或修复游戏。不要混用其他版本的脚本和卡库。详见[脚本识别范围](COMPATIBILITY.md#脚本识别范围)。
 
-**更新后**先点「仅诊断」。启动时按文件名与大小快查脚本和扩展，诊断时逐份比对 SHA-256。RC3 等旧环境缺清单或资源异常时，关闭服务，点「安装 / 更新」（源码版「一键安装」）。新环境验证通过才切换，保留旧环境和存档。教学核心和对战服务端分别检查，缺少服务端仍可教学。没有可用卡库时也能从管理中心查看存档列表和帮助。测试回放随临时目录清理。要保留示例，请运行[本地五步演示](#本地五步演示)。
+**更新后**先点「仅诊断」。启动时快速核对资源，开局前再核对本局所需脚本，诊断时逐份比对 SHA-256。RC3 等旧环境缺清单或资源异常时，关闭服务，点「安装 / 更新」（源码版「一键安装」）。新环境验证通过才切换，保留旧环境和存档。教学核心和对战服务端分别检查，缺少服务端仍可教学。测试回放随临时目录清理。要保留示例，请运行[本地五步演示](#本地五步演示)。
 
 移动整个工具目录后，默认运行目录跟随工具，显式环境变量优先。换了游戏目录请重新选择并安装。备份和直接迁移会逐项检查场景与已结束的教学回放。提示「部分完成」时请查看跳过清单，保留旧目录。ZIP 恢复严格校验整包，遇到同名异内容会停止。
 
@@ -81,6 +96,8 @@
 python -X utf8 headless/install.py --setup 'C:\Games\MDPro3'
 python -X utf8 headless/install.py --diagnose 'C:\Games\MDPro3'
 ```
+
+需要自动读取环境检查时，可在上述命令中加入 `--health`。标准输出每行一个 JSON 对象，含 `log` 的行是日志，其余按 `id` 更新项目。最后一项为 `setup`。请结合退出码和各项状态判断，`warn` 表示仍有项目要确认。
 
 ## 升级后检查
 

@@ -45,6 +45,7 @@
 !/scripts/test-studio-scene.mjs
 !/headless/
 !/headless/compatibility.py
+!/headless/health.py
 !/headless/install.py
 !/headless/ydk.py
 !/headless/test_preflight.py

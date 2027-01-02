@@ -87,6 +87,13 @@ def server_library(plugins, require_loopback):
     return path, True
 
 
+def shutdown_server(server, dll):
+    server.join(1)
+    if server.is_alive():
+        dll.stop_server()
+        server.join(3)
+
+
 def tcp_listeners(port):
     """Windows IP Helper TCP_TABLE_OWNER_PID_LISTENER, IPv4 and IPv6."""
     query = ctypes.WinDLL('iphlpapi').GetExtendedTcpTable
@@ -824,7 +831,12 @@ class Session:
 
     def run(self, *, require_loopback=False):
         from ydk import deck_packet, duel_cards
-        prepared_deck = deck_packet(MAIN_DECK,duel_cards(GAME,RUNTIME))
+        cards = duel_cards(GAME,RUNTIME)
+        prepared_deck = deck_packet(MAIN_DECK,cards,runtime=RUNTIME)
+        try:
+            deck_packet(RUNTIME/f'Data/Windbot/Decks/AI_{self.opponent}.ydk',cards,runtime=RUNTIME)
+        except (OSError,ValueError) as exc:
+            raise ValueError(f'WindBot {self.opponent_name} 牌表检查失败，{exc}') from exc
         plugins=GAME/'MDPro3_Data/Plugins/x86_64'
         library,require_loopback=server_library(plugins,require_loopback)
         dll_path=os.add_dll_directory(str(plugins))
@@ -840,8 +852,7 @@ class Session:
         try:
             check_listener(self.port,self.output,require_loopback)
         except BaseException:
-            dll.stop_server()
-            server.join(3)
+            shutdown_server(server,dll)
             dll_path.close()
             raise
         for _ in range(60):
@@ -913,7 +924,7 @@ class Session:
             if bot is not None:
                 try: bot.wait(timeout=2)
                 except subprocess.TimeoutExpired: bot.terminate(); bot.wait(timeout=3)
-            dll.stop_server()
+            shutdown_server(server,dll)
             dll_path.close()
 
 

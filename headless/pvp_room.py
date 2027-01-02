@@ -18,7 +18,7 @@ from pathlib import Path
 from drive import named_room, read_json
 from compatibility import load_native
 from ydk import deck_packet, duel_cards
-from session import STATE_PUBLISH_TIMEOUT, check_listener, face_up, server_library
+from session import STATE_PUBLISH_TIMEOUT, check_listener, face_up, server_library, shutdown_server
 from session import GAME, RUNTIME, PHASE, POSITIONS, ZONES, Session, card_names, fixed_name, i32, independent_port, recv_packet, u32, write_json, write_replay
 
 
@@ -254,7 +254,7 @@ def run_room(output, deck_a, deck_b, *, players=DEFAULT_PLAYERS, port=0, first=N
     decks = []
     for seat,path in zip(players,(deck_a,deck_b)):
         try:
-            decks.append(deck_packet(path,cards,inline=lobby_id is not None))
+            decks.append(deck_packet(path,cards,inline=lobby_id is not None,runtime=RUNTIME))
         except ValueError as exc:
             raise ValueError(f'{NAMES[seat]} 牌表检查失败，{exc}') from exc
     output.mkdir(parents=True, exist_ok=False)
@@ -391,8 +391,7 @@ def play_room(output, decks, room, first_index, table, require_loopback=False):
             for thread in threads:
                 if thread.ident is not None:
                     thread.join(STATE_PUBLISH_TIMEOUT + 1)
-            dll.stop_server()
-            server.join(3)
+            shutdown_server(server,dll)
             os.chdir(origin)
 
 

@@ -18,6 +18,10 @@ from compatibility import sources, require_current, check_inventory
 from local_paths import reserved_name
 
 CARDS = 'Data/locales/zh-CN/cards.cdb'
+MAX_SCRIPT_BYTES = 512*1024*1024
+ZIP_ROOTS = {'','script/','scripts/','script/script/','data/script/','data/scripts/','mdpro3/data/script/'}
+SCRIPT_BASES = [Path(start)/sub for start in ('','StreamingAssets','MDPro3_Data/StreamingAssets')
+                for sub in ('','Data','Resources','Data/Resources','Resources/Data')]
 PLUGINS = 'MDPro3_Data/Plugins/x86_64'
 SCRIPTS = re.compile(r'script/(?:c[0-9]+\.lua|constant\.lua|procedure\.lua|utility\.lua|LICENSE)')
 
@@ -41,38 +45,64 @@ def script_files(folder):
 
 
 def script_prefix(bundle):
-    prefixes = [prefix for prefix in ('script/','') if complete_scripts(
-        name[len(prefix):] for name in bundle.namelist() if name.startswith(prefix))]
-    if len(prefixes)!=1:
-        raise ValueError('script.zip 应在根目录或 script 文件夹中包含一套完整脚本，请修复客户端资源。')
-    return prefixes[0]
+    groups = {}
+    total = 0
+    for entry in bundle.infolist():
+        folder,slash,name = entry.filename.rpartition('/')
+        prefix = folder+slash
+        if prefix.removeprefix('./').lower() in ZIP_ROOTS and SCRIPTS.fullmatch('script/'+name):
+            groups.setdefault(prefix,[]).append(name)
+            total += entry.file_size
+            if total>MAX_SCRIPT_BYTES:
+                raise ValueError('基础脚本包解压后过大，请核对所选客户端及脚本版本。')
+    prefixes = [prefix for prefix,names in groups.items() if complete_scripts(names)]
+    if len(prefixes)>1:
+        raise ValueError(f'{Path(bundle.filename).name} 内有多套脚本，请修复客户端资源。')
+    return prefixes[0] if prefixes else None
+
+
+def script_candidates(game):
+    for base in SCRIPT_BASES:
+        path = game
+        for part in base.parts:
+            path /= part
+            if path.is_symlink() or path.is_junction() or not path.is_dir():
+                break
+        else:
+            for name in ('script.zip','scripts.zip','script','scripts','script/script','scripts/script'):
+                candidate = path/name
+                if not any(p.is_symlink() or p.is_junction() for p in (candidate.parent,candidate)):
+                    yield candidate
 
 
 def script_source(game):
     standard = game/'Data/script.zip'
+    if any(p.is_symlink() or p.is_junction() for p in (game/'Data',standard)):
+        raise ValueError('Data/script.zip 或 Data 是目录链接，请选择包含实际资源的客户端。')
     if standard.is_file():
         return standard
     candidates = []
-    for base in ('','Data','StreamingAssets','StreamingAssets/Data',
-                 'MDPro3_Data/StreamingAssets','MDPro3_Data/StreamingAssets/Data'):
-        for name in ('script.zip','script','script/script'):
-            path = game
-            for part in (Path(base)/name).parts:
-                path /= part
-                if path.is_symlink() or path.is_junction():
-                    break
-            else:
-                if name=='script.zip' and path.is_file():
-                    try:
-                        with zipfile.ZipFile(path) as bundle:
-                            script_prefix(bundle)
-                    except (ValueError,zipfile.BadZipFile):
+    rejected = []
+    for path in script_candidates(game):
+        if path.suffix=='.zip' and path.is_file():
+            try:
+                with zipfile.ZipFile(path) as bundle:
+                    if script_prefix(bundle) is not None:
+                        candidates.append(path)
                         continue
-                    candidates.append(path)
-                elif name!='script.zip' and path.is_dir() and complete_scripts(script_files(path)):
-                    candidates.append(path)
+            except zipfile.BadZipFile:
+                pass
+            rejected.append(path.relative_to(game).as_posix())
+        elif not path.suffix and path.is_dir():
+            files = script_files(path)
+            if complete_scripts(files):
+                if sum(size for size,_ in files.values())>MAX_SCRIPT_BYTES:
+                    raise ValueError('基础脚本目录过大，请核对所选客户端及脚本版本。')
+                candidates.append(path)
     if not candidates:
-        raise ValueError('未找到完整的 script.zip 或已解压的 script 文件夹。请确认选中 MDPro3.exe 所在目录，并更新或修复客户端资源。')
+        if rejected:
+            raise ValueError('脚本包损坏或缺少同一目录下的基础脚本，请修复：'+'、'.join(rejected))
+        raise ValueError('未找到完整的 script.zip、scripts.zip 或已解压的脚本目录。请确认选中 MDPro3.exe 所在目录，并更新或修复客户端资源。')
     if len(candidates)>1:
         paths = '、'.join(p.relative_to(game).as_posix() for p in candidates)
         raise ValueError(f'找到多套脚本：{paths}。请确认客户端版本并恢复对应的 Data/script.zip。')
@@ -104,18 +134,29 @@ def check_runtime(root):
     return f'主卡库 {count} 张，卡片脚本 {scripts} 份'
 
 
-def unpack(archive, root, expansion=False, manifest=None):
+def unpack(archive, root=None, expansion=False, manifest=None):
     # Extract only the flat files read by the engine, never arbitrary archive paths.
     with zipfile.ZipFile(archive) as bundle:
-        flat = not expansion and script_prefix(bundle)==''
+        prefix = '' if expansion else script_prefix(bundle)
+        if prefix is None:
+            raise ValueError(f'{archive.name} 未找到同一目录下的完整基础脚本，请修复客户端资源。')
+        seen = set()
         for entry in bundle.infolist():
-            name = 'script/'+entry.filename if flat else entry.filename
+            if not entry.filename.startswith(prefix):
+                continue
+            name = entry.filename if expansion else 'script/'+entry.filename[len(prefix):]
             if SCRIPTS.fullmatch(name):
-                target = root/name
+                target = Path(name)
             elif expansion and re.fullmatch(r'[\w.-]+\.cdb',name) and not reserved_name(name):
-                target = root/'Expansions'/name
+                target = Path('Expansions')/name
             else:
                 continue
+            if target in seen:
+                raise ValueError(f'{archive.name} 中有重复文件 {name}，请更新或修复客户端资源。')
+            seen.add(target)
+            if root is None:
+                continue
+            target = root/target
             with bundle.open(entry) as src, target.open('wb') as dst:
                 checksum = hashlib.sha256()
                 while chunk := src.read(1024*1024):
@@ -123,6 +164,13 @@ def unpack(archive, root, expansion=False, manifest=None):
                     dst.write(chunk)
                 if manifest is not None:
                     manifest[target.relative_to(root).as_posix()] = [entry.file_size,checksum.hexdigest()]
+
+
+def unpack_expansion(pack, root=None, manifest=None):
+    try:
+        unpack(pack,root,expansion=True,manifest=manifest)
+    except zipfile.BadZipFile as exc:
+        raise ValueError(f'无法读取扩展包 {pack.name}，请修复该扩展。') from exc
 
 
 def prepare(game, root):
@@ -153,7 +201,7 @@ def prepare(game, root):
             except zipfile.BadZipFile as exc:
                 raise ValueError(f'无法读取 {script.relative_to(game).as_posix()}，请更新或修复客户端资源。') from exc
         for pack in sorted((game/'Expansions').glob('*.ypk')):
-            unpack(pack,stage,expansion=True,manifest=manifest)
+            unpack_expansion(pack,stage,manifest)
         for db in sorted((game/'Expansions').glob('*.cdb')):
             shutil.copyfile(db,stage/'Expansions'/db.name)
             name = 'Expansions/'+db.name

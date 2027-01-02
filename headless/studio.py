@@ -25,6 +25,8 @@ def catalog(runtime):
             for row in db.execute('SELECT id,name,type,attribute,race,level,atk,def,alias,desc '
                                   'FROM datas JOIN texts USING(id)'):
                 cards[row[0]] = dict(zip(('id','name','type','attribute','race','level','atk','def','alias','desc'),row))
+    from ydk import mark_missing_scripts
+    mark_missing_scripts(runtime,cards)
     return cards
 
 

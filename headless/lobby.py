@@ -61,7 +61,7 @@ def validate(args, cards):
         raise ValueError('请分别选择两份 YDK 牌表。')
     for seat,text in zip(players,decks):
         try:
-            ydk.deck_packet(text,cards,inline=True)
+            ydk.deck_packet(text,cards,inline=True,runtime=RUNTIME)
         except ValueError as exc:
             raise ValueError(f'{PLAYERS[seat]} 牌表未通过，{exc}') from exc
     return output
@@ -110,16 +110,16 @@ class Lobby:
                     raise ValueError('本次管理中心已有房间，请等待本局结束。')
                 if not app.cards:
                     raise ValueError('请先安装卡库。')
-                output = validate(args,app.cards)
+                try:
+                    current = ydk.duel_cards(app.game,RUNTIME)
+                except (OSError,ValueError,sqlite3.Error) as exc:
+                    raise ValueError('运行资源检查失败，请关闭服务后点「安装 / 更新」。') from exc
+                output = validate(args,current)
                 mode,library = network(app.game)
                 if mode=='stock' and args['firewall'] is not True:
                     raise ValueError('原版服务端可能监听所有网卡。请先确认已限制外部入站。')
                 if not POWERSHELL.is_file():
                     raise ValueError('请先安装或恢复 Windows PowerShell。')
-                try:
-                    ydk.duel_cards(app.game,RUNTIME)
-                except (OSError,ValueError,sqlite3.Error) as exc:
-                    raise ValueError('运行资源检查失败，请关闭服务后点「安装 / 更新」。') from exc
                 env = dict(os.environ)
                 env['PATH'] = str(POWERSHELL.parent)+os.pathsep+env.get('PATH','')
                 for key in ('MDPRO3_MEMORY_KEY','MDPRO3_SEAT_DIR','PVP_FIXTURE_EVIDENCE'):

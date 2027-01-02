@@ -1,5 +1,24 @@
 # 更新记录
 
+## 1.0.0 RC10 · 环境检查、脚本兼容与开局保护
+
+[下载 Windows x64 便携版](https://github.com/chawanzhen/MDPro3-Agent-Bridge/releases/download/v1.0.0-rc.10/MDPro3-Agent-Bridge-1.0.0-rc.10-win-x64.zip) · [发布说明与校验值](https://github.com/chawanzhen/MDPro3-Agent-Bridge/releases/tag/v1.0.0-rc.10)
+
+本版合并 RC9 与 RC10。RC9 未单独发布，使用 RC8 或更早版本的用户可直接升级。
+
+### 环境检查与脚本目录兼容
+
+- 便携版和源码版安装助手统一显示九项检查结果。选中项目可查看中文解决建议，完整信息保留在「运行日志」。
+- 区分教学演示、文件检查、可选组件和网络确认。游戏更新或扩展变化时显示与运行目录不一致的文件。可通过 `--health` 读取同一套检查结果。
+- 新增 `Resources` 等资源目录、`scripts.zip`、复数脚本目录和多种 ZIP 目录结构。继续优先使用 `Data/script.zip`，详见[兼容清单](COMPATIBILITY.md#脚本识别范围)。
+
+### 开局前检查卡片脚本与终局处理
+
+- 安装和诊断显示缺失或空脚本涉及的卡片数量及示例。管理中心、双席房、单人对练和教学场景会检查本次使用的卡片，避免效果缺失后跳过连锁机会。
+- 终局时先等待原生服务自行退出，减少重复停服导致房间结果未写入的风险。
+- 同一压缩包内的重复脚本会报错。不同扩展包仍按原顺序加载。
+- 新建的解压脚本清单会区分内容变动与单纯修改时间的变化。对战期间的应答与授权规则保持不变。
+
 ## 1.0.0 RC8 · 自动识别卡片脚本
 
 [下载 Windows x64 便携版](https://github.com/chawanzhen/MDPro3-Agent-Bridge/releases/download/v1.0.0-rc.8/MDPro3-Agent-Bridge-1.0.0-rc.8-win-x64.zip) · [发布说明与校验值](https://github.com/chawanzhen/MDPro3-Agent-Bridge/releases/tag/v1.0.0-rc.8)

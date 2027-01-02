@@ -10,7 +10,7 @@ import time
 import unittest
 from pathlib import Path
 
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from session import BASE, check_listener, server_library, write_json
 
@@ -62,6 +62,18 @@ def wait_for(path, process, limit=10):
 
 
 class ListenerTest(unittest.TestCase):
+    def test_server_gets_time_to_exit_before_explicit_stop(self):
+        from session import shutdown_server
+        for still_running in (False,True):
+            server,dll = Mock(),Mock()
+            server.is_alive.return_value = still_running
+            def stop():
+                server.join.assert_called_once()
+            dll.stop_server.side_effect = stop
+            shutdown_server(server,dll)
+            self.assertEqual(dll.stop_server.call_count,int(still_running))
+            self.assertEqual(server.join.call_count,1+int(still_running))
+
     def test_loopback_build_always_enforces_check_and_never_falls_back(self):
         with patch.dict(os.environ), tempfile.TemporaryDirectory() as folder:
             plugins = Path(folder)

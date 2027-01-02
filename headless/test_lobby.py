@@ -21,11 +21,18 @@ class LobbyTests(unittest.TestCase):
         self.host = self.app.lobby
         self.args = dict(name='春季 练习',players=['gemini','deepseek'],decks=['1\n'*40]*2,first='deepseek',firewall=False)
         self.net = self.enterContext(patch('lobby.network',return_value=('local',self.base/'server.dll')))
-        self.enterContext(patch('lobby.ydk.duel_cards'))
+        self.current = self.enterContext(patch('lobby.ydk.duel_cards',return_value=self.app.cards))
         self.enterContext(patch('lobby.POWERSHELL',Path(__file__)))
         self.launch = self.enterContext(patch('lobby.subprocess.Popen'))
         self.launch.return_value.poll.return_value = None
         self.launch.return_value.stdin = io.BytesIO()
+
+    def test_missing_effect_in_second_deck_stops_before_launch(self):
+        self.current.return_value = {**self.app.cards,14558127:dict(name='灰流丽',type=33,alias=0,missing_script='c14558127.lua')}
+        self.args['decks'][1] = '14558127\n'*40
+        with self.assertRaisesRegex(ValueError,'DeepSeek.*灰流丽.*14558127'):
+            self.app.call('create-room',self.args)
+        self.launch.assert_not_called()
 
     def test_bad_input_never_opens_a_room(self):
         for change in [dict(name='../wrong'),dict(name='-arg'),dict(name='x;cmd'),dict(players=['gpt','gpt'],first='gpt'),
