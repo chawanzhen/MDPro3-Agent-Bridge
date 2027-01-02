@@ -1,8 +1,8 @@
-MDPro3 Agent Bridge    1.0.0 RC7    Windows x64
+MDPro3 Agent Bridge    1.0.0 RC8    Windows x64
 
 首次使用请准备可信的中文 MDPro3 客户端。便携版已内置 Python。
 找不到「开始使用.exe」时，请下载发布页中名称带 win-x64 的 ZIP。
-https://github.com/chawanzhen/MDPro3-Agent-Bridge/releases/tag/v1.0.0-rc.7
+https://github.com/chawanzhen/MDPro3-Agent-Bridge/releases/tag/v1.0.0-rc.8
 需要从源码运行时，请按 README.md 准备 64 位 Python 3.12 并双击「一键安装.cmd」。
 
 三步打开管理中心
@@ -13,6 +13,9 @@ https://github.com/chawanzhen/MDPro3-Agent-Bridge/releases/tag/v1.0.0-rc.7
    点击「安装 / 更新」，等待示例对局和回放校验完成。无需管理员权限或另装 Python。
 3. 点击「打开管理中心」。保留启动窗口，在浏览器里点「打开教学示例」，
    再点「在 MDPro3 中开始」。如游戏已在运行，请先保存当前对局并正常退出。
+
+安装日志的「卡片脚本」会显示自动找到的位置。缺少 Data/script.zip 时，RC8 也会查找已解压的脚本。
+如果提示有多套脚本或资源不完整，请先核对游戏位置，再通过原渠道修复客户端。
 
 以后直接双击「开始使用.exe」→「打开管理中心」。
 关闭时先保存各标签页的摆场，再点启动器的「关闭服务」。无窗口教学局进行中请先收题。
@@ -41,9 +44,9 @@ https://github.com/chawanzhen/MDPro3-Agent-Bridge/releases/tag/v1.0.0-rc.7
 4. 10 分钟内双方主动确认准备后自动发牌。开局后请保留启动器，关掉网页可点「重新打开网页」。
    点击「打开回放目录」可在各席子目录找到 .yrp3d。回放含隐藏信息，请勿分享整个房间目录。
 
-从 RC1 至 RC6 升级，或把存档迁移到新电脑
+从 RC1 至 RC7 升级，或把存档迁移到新电脑
 
-1. 先保存场景并关闭旧工坊。把 RC7 解压到新文件夹，按上面的步骤完成安装。
+1. 先保存场景并关闭旧工坊。把 RC8 解压到新文件夹，按上面的步骤完成安装。
 2. 同一台电脑上点「迁移 / 恢复」，选择旧版「开始使用.exe」。只读取旁边的工坊存档。
    换电脑时可在 RC2 或更新版本点「备份存档」，将 ZIP 复制到新电脑，再点「迁移 / 恢复」选它。
 3. 点「打开管理中心」→「教学工坊」核对场景。已结束的教学回放和题面在

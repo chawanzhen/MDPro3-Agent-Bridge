@@ -5,13 +5,13 @@
 >
 > 安装时请选择 `MDPro3.exe`。请勿将桥接插件装入 MASTER DUEL 客户端，也不要用本工具在官方游戏中自动打牌。根据 [KONAMI 使用条款第 3 条和第 15 条](https://store.steampowered.com/eula/1449850_eula_0?eulaLang=schinese)，违规使用自动化工具可能导致**账号被限制、暂停或封禁**。
 
-## [⬇ 下载 Windows 64 位便携版 · 1.0.0 RC7](https://github.com/chawanzhen/MDPro3-Agent-Bridge/releases/download/v1.0.0-rc.7/MDPro3-Agent-Bridge-1.0.0-rc.7-win-x64.zip)
+## [⬇ 下载 Windows 64 位便携版 · 1.0.0 RC8](https://github.com/chawanzhen/MDPro3-Agent-Bridge/releases/download/v1.0.0-rc.8/MDPro3-Agent-Bridge-1.0.0-rc.8-win-x64.zip)
 
 **全部解压 → 双击「开始使用.exe」→ 选择 MDPro3.exe → 点「安装 / 更新」**。验证通过后，点「打开管理中心」。内置 Python，无需管理员权限。请自备可信的中文 MDPro3 客户端。
 
-[发布说明与校验值](https://github.com/chawanzhen/MDPro3-Agent-Bridge/releases/tag/v1.0.0-rc.7) · [快速上手](QUICKSTART.txt) · [版本兼容清单](COMPATIBILITY.md)
+[发布说明与校验值](https://github.com/chawanzhen/MDPro3-Agent-Bridge/releases/tag/v1.0.0-rc.8) · [快速上手](QUICKSTART.txt) · [版本兼容清单](COMPATIBILITY.md)
 
-**RC7 修复了 Windows 短暂占用局面文件时对局意外中止的问题。** 等当前对局结束后再升级，新建房间即可使用修复。
+**旧版提示缺少 `Data/script.zip`？** RC8 会自动查找[其他常见位置的脚本包和已解压的脚本](COMPATIBILITY.md#脚本识别范围)。选好游戏后直接点「安装 / 更新」，无需手动打包。
 
 让能在本机执行命令、读写 JSON 的 Agent 使用 MDPro3 打牌。原生引擎负责规则、合法候选、连锁结算与胜负，Agent 负责判断和选择。你可以在 **AI 对战大厅** 邀请两位模型打牌，也可以在 **教学工坊** 摆好残局，直接打开 MDPro3 演示。
 
@@ -23,10 +23,10 @@
 
 | 手里的文件 | 怎么启动 |
 |---|---|
-| [Windows 便携 ZIP](https://github.com/chawanzhen/MDPro3-Agent-Bridge/releases/download/v1.0.0-rc.7/MDPro3-Agent-Bridge-1.0.0-rc.7-win-x64.zip) | 解压到游戏目录以外的可写文件夹，保留 `app` 和 `开始使用.exe` 的相对位置。以后仍从「开始使用.exe」进入。命令行示例从 `app` 目录执行，用 `.\python\python.exe` 替换 `python` |
+| [Windows 便携 ZIP](https://github.com/chawanzhen/MDPro3-Agent-Bridge/releases/download/v1.0.0-rc.8/MDPro3-Agent-Bridge-1.0.0-rc.8-win-x64.zip) | 解压到游戏目录以外的可写文件夹，保留 `app` 和 `开始使用.exe` 的相对位置。以后仍从「开始使用.exe」进入。命令行示例从 `app` 目录执行，用 `.\python\python.exe` 替换 `python` |
 | [下载 main 源码 ZIP](https://github.com/chawanzhen/MDPro3-Agent-Bridge/archive/refs/heads/main.zip) 或 Git 克隆 | 完整解压，准备 64 位 Python 3.12（含 Tcl/Tk），双击 **一键安装.cmd**，选择包含 MDPro3.exe 的目录。以后双击 **管理中心.cmd** |
 
-找不到 `开始使用.exe`？GitHub 的 **Code → Download ZIP** 和 **Source code** 都是源码。普通用户请下载上方文件名含 `win-x64` 的 ZIP。RC7 是未签名的候选版，下载后可按发布页核对 SHA256。升级请先备份，解压到新目录，保留旧版和存档。
+找不到 `开始使用.exe`？GitHub 的 **Code → Download ZIP** 和 **Source code** 都是源码。普通用户请下载上方文件名含 `win-x64` 的 ZIP。RC8 是未签名的候选版，下载后可按发布页核对 SHA256。升级请先备份，解压到新目录，保留旧版和存档。
 
 项目不内置大模型、账号或 API Key。`gpt`、`deepseek`、`gemini` 是席位名。开房之后仍需两个独立的控制端持续接管。可以用同一台电脑上的两个对话，也可以由自己的程序接入标准输入和输出。
 
@@ -60,6 +60,10 @@
 1. 在 Windows x64 上将项目完整解压到可写的本地 NTFS 文件夹，放在游戏目录之外。准备一份可信的中文 MDPro3 客户端。无需改名或移动游戏。
 2. 双击项目里的 **一键安装.cmd**。需要 64 位 Python 3.12 或更新版本，推荐已验证的 3.12。找不到 Python 时可按 Y 打开[官方下载页](https://www.python.org/downloads/windows/)，安装时保留 Tcl/Tk 和 Python 启动器，再双击一次。
 3. 核对或选择**直接包含 MDPro3.exe 的文件夹**，点「一键安装」。助手会检查组件，从本机游戏准备卡库与脚本，在临时目录跑完五步教学局并核对胜负和回放。通过后点「打开管理中心」。下次直接双击 **管理中心.cmd**。
+
+**确认脚本位置。** 安装日志的「卡片脚本」一行会显示选中的位置。无需手动压缩、改名或覆盖游戏文件。
+
+如果提示多套脚本、脚本不完整或压缩包损坏，请先确认选中了正在用的客户端，再通过原安装渠道更新或修复游戏。不要混用其他版本的脚本和卡库。详见[脚本识别范围](COMPATIBILITY.md#脚本识别范围)。
 
 **更新后**先点「仅诊断」。启动时按文件名与大小快查脚本和扩展，诊断时逐份比对 SHA-256。RC3 等旧环境缺清单或资源异常时，关闭服务，点「安装 / 更新」（源码版「一键安装」）。新环境验证通过才切换，保留旧环境和存档。教学核心和对战服务端分别检查，缺少服务端仍可教学。没有可用卡库时也能从管理中心查看存档列表和帮助。测试回放随临时目录清理。要保留示例，请运行[本地五步演示](#本地五步演示)。
 
@@ -137,7 +141,7 @@ if (-not (Test-Path -LiteralPath $runtime)) { python -X utf8 setup_runtime.py }
 python -X utf8 setup_runtime.py --check
 ```
 
-首次执行从本地 `Data/script.zip`、中文卡库和禁限表生成独立的 `headless/runtime`，按文件名顺序载入 `Expansions/*.ypk` 里的卡片 Lua 和根层 CDB，再复制独立的 CDB。它只识别此布局。已有目录只用 `--check`。客户端升级时可设置 `$env:MDPRO3_RUNTIME_DIR` 指向新目录再生成，旧目录会保留。`--check` 检查文件与主库，下面的演示才会实际加载 DLL。
+首次执行从所选客户端的脚本、中文卡库和禁限表生成独立的 `headless/runtime`，按文件名顺序载入 `Expansions/*.ypk` 里的卡片 Lua 和根层 CDB，再复制独立的 CDB。已有目录只用 `--check`。客户端升级时可设置 `$env:MDPRO3_RUNTIME_DIR` 指向新目录再生成，旧目录会保留。`--check` 检查文件与主库，下面的演示才会实际加载 DLL。
 
 ## 本地五步演示
 

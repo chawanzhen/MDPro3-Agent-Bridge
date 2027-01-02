@@ -1,4 +1,6 @@
 import hashlib
+import json
+import os
 from unittest.mock import patch
 from pathlib import Path
 import sqlite3
@@ -20,7 +22,7 @@ class Preflight(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
 
-    def test_deleted_and_same_size_script_corruption(self):
+    def client(self):
         game, runtime = self.root/'game',self.root/'runtime'
         (game/CARDS).parent.mkdir(parents=True)
         db = sqlite3.connect(game/CARDS)
@@ -30,6 +32,11 @@ class Preflight(unittest.TestCase):
         with zipfile.ZipFile(game/'Data/script.zip','w') as z:
             for name in ('utility','procedure','constant','c1','c2'):
                 z.writestr('script/'+name+'.lua',b'return')
+            z.writestr('script/LICENSE',b'license')
+        return game, runtime
+
+    def test_deleted_and_same_size_script_corruption(self):
+        game, runtime = self.client()
         prepare(game,runtime)
         script = runtime/'script/c1.lua'
         script.unlink()
@@ -40,6 +47,92 @@ class Preflight(unittest.TestCase):
             require_current(game,runtime)
         script.write_bytes(b'return')
         require_current(game,runtime)
+
+    def test_canonical_package_wins_and_keeps_old_manifest(self):
+        game,runtime = self.client()
+        package = game/'Data/script.zip'
+        with zipfile.ZipFile(package) as z:
+            z.extractall(game)
+        (game/'script/c1.lua').write_bytes(b'other')
+        prepare(game,runtime)
+        self.assertEqual((runtime/'script/c1.lua').read_bytes(),b'return')
+        self.assertEqual(json.loads((runtime/'sources.json').read_text()),
+                         {'Data/script.zip':hashlib.sha256(package.read_bytes()).hexdigest()})
+
+    def test_corrupt_standard_zip_stops_instead_of_using_other_scripts(self):
+        game,runtime = self.client()
+        archive = game/'Data/script.zip'
+        with zipfile.ZipFile(archive) as z:
+            z.extractall(game)
+        archive.write_bytes(b'incomplete download')
+        with self.assertRaisesRegex(ValueError,'Data/script.zip'):
+            prepare(game,runtime)
+        self.assertFalse(runtime.exists())
+
+    def test_root_archive_and_streaming_assets_flat_zip(self):
+        game,runtime = self.client()
+        archive = game/'script.zip'
+        (game/'Data/script.zip').rename(archive)
+        prepare(game,runtime)
+        require_current(game,runtime)
+        flat = game/'MDPro3_Data/StreamingAssets/script.zip'
+        flat.parent.mkdir(parents=True)
+        with zipfile.ZipFile(archive) as source, zipfile.ZipFile(flat,'w') as dest:
+            for name in source.namelist():
+                dest.writestr(Path(name).name,source.read(name))
+            dest.writestr('../c3.lua',b'outside')
+        with self.assertRaises(ValueError):
+            prepare(game,self.root/'ambiguous')
+        self.assertFalse((self.root/'ambiguous').exists())
+        archive.unlink()
+        with self.assertRaises(ValueError):
+            require_current(game,runtime,full=False)
+        second = self.root/'flat'
+        prepare(game,second)
+        require_current(game,second)
+        self.assertEqual((second/'script/c1.lua').read_bytes(),b'return')
+        self.assertFalse((second/'c3.lua').exists())
+
+    def test_directory_preserves_extensions_and_detects_same_size_changes(self):
+        game,runtime = self.client()
+        package = game/'Data/script.zip'
+        with zipfile.ZipFile(package) as z:
+            z.extractall(game/'Data')
+        package.unlink()
+        folder = game/'Data/script'
+        (folder/'extra.lua').write_bytes(b'ignore')
+        (game/'Expansions').mkdir()
+        with zipfile.ZipFile(game/'Expansions/extra.ypk','w') as z:
+            z.writestr('script/c1.lua',b'extension')
+        prepare(game,runtime)
+        require_current(game,runtime,full=False)
+        require_current(game,runtime)
+        self.assertEqual((runtime/'script/c1.lua').read_bytes(),b'extension')
+        self.assertEqual((runtime/'script/LICENSE').read_bytes(),b'license')
+        self.assertFalse((runtime/'script/extra.lua').exists())
+        script = folder/'c2.lua'
+        stat = script.stat()
+        script.write_bytes(b'edited')
+        os.utime(script,ns=(stat.st_atime_ns,stat.st_mtime_ns))
+        with self.assertRaises(ValueError):
+            require_current(game,runtime)
+        self.assertEqual((runtime/'script/c2.lua').read_bytes(),b'return')
+        script.unlink()
+        with self.assertRaises(ValueError):
+            require_current(game,runtime,full=False)
+
+    def test_incomplete_scripts_cannot_be_filled_from_expansions(self):
+        game,runtime = self.client()
+        (game/'Data/script.zip').unlink()
+        (game/'script').mkdir()
+        (game/'script/c1.lua').write_bytes(b'card')
+        (game/'Expansions').mkdir()
+        with zipfile.ZipFile(game/'Expansions/extra.ypk','w') as z:
+            for name in ('utility','procedure','constant'):
+                z.writestr('script/'+name+'.lua',b'return')
+        with self.assertRaises(ValueError):
+            prepare(game,runtime)
+        self.assertFalse(runtime.exists())
 
     def test_bad_ydk_is_rejected_before_encoding(self):
         path = self.root/'bad.ydk'

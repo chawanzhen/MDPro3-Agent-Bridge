@@ -1,5 +1,13 @@
 # 更新记录
 
+## 1.0.0 RC8 · 自动识别卡片脚本
+
+[下载 Windows x64 便携版](https://github.com/chawanzhen/MDPro3-Agent-Bridge/releases/download/v1.0.0-rc.8/MDPro3-Agent-Bridge-1.0.0-rc.8-win-x64.zip) · [发布说明与校验值](https://github.com/chawanzhen/MDPro3-Agent-Bridge/releases/tag/v1.0.0-rc.8)
+
+- 安装器优先使用 `Data/script.zip`。找不到时会在[所选客户端的常见目录](COMPATIBILITY.md#脚本识别范围)里查找脚本包或已解压的脚本。无需自己重打包。
+- 安装日志显示脚本位置。找到多套可用备选时列出路径并停止，避免混用。启动、诊断和安装使用相同的识别规则。
+- 保留原来的扩展加载顺序和对战控制协议。使用本机 MDPro3 资源验证了替代布局，尚未验证所有 MyCard 发行版本。
+
 ## 1.0.0 RC7 · 修复无窗口对战意外中止
 
 [下载 Windows x64 便携版](https://github.com/chawanzhen/MDPro3-Agent-Bridge/releases/download/v1.0.0-rc.7/MDPro3-Agent-Bridge-1.0.0-rc.7-win-x64.zip) · [发布说明与校验值](https://github.com/chawanzhen/MDPro3-Agent-Bridge/releases/tag/v1.0.0-rc.7)

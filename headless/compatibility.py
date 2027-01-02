@@ -78,10 +78,25 @@ def check_binary(path, *, x64=False):
             raise ValueError(f'{path.name} 需要 Windows x64 版本')
 
 
-def sources(game):
-    inputs = [game/'Data/script.zip', *sorted((game/'Expansions').glob('*.ypk')),
-              *sorted((game/'Expansions').glob('*.cdb'))]
-    return {p.relative_to(game).as_posix():digest(p) for p in inputs}
+def sources(game, *, script=None, full=True):
+    from setup_runtime import script_source, script_files
+    script = script or script_source(game)
+    key = script.relative_to(game).as_posix()
+    if script.is_dir():
+        files = script_files(script)
+        metadata = json.dumps(files,sort_keys=True).encode()
+        value = {'metadata':hashlib.sha256(metadata).hexdigest()}
+        if full:
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                hashes = pool.map(digest,(script/name for name in sorted(files)))
+                value['sha256'] = hashlib.sha256(''.join(hashes).encode()).hexdigest()
+    else:
+        value = digest(script)
+    result = {key:value}
+    for pattern in ('*.ypk','*.cdb'):
+        for path in sorted((game/'Expansions').glob(pattern)):
+            result[path.relative_to(game).as_posix()] = digest(path)
+    return result
 
 
 def inventory(root, full):
@@ -117,7 +132,7 @@ def check_inventory(root, full=False):
         raise ValueError(f'运行资源损坏或缺失，共 {len(bad)} 项（{"、".join(bad[:3])}）。请点「安装 / 更新」修复。')
 
 
-def runtime_changes(game, root):
+def runtime_changes(game, root, *, full=True):
     from setup_runtime import CARDS
     changed = []
     for name, alias in [(CARDS,'cards.cdb'),('Data/lflist_merged.conf','lflist.conf')]:
@@ -126,8 +141,15 @@ def runtime_changes(game, root):
             changed.append(name)
     manifest = root/'sources.json'
     if manifest.exists():
-        if sources(game)!=json.loads(manifest.read_text(encoding='utf8')):
-            changed.append('Data/script.zip 或 Expansions')
+        expected = json.loads(manifest.read_text(encoding='utf8'))
+        if not isinstance(expected,dict):
+            raise ValueError('脚本清单格式无效')
+        if not full:
+            for value in expected.values():
+                if isinstance(value,dict):
+                    value.pop('sha256',None)
+        if sources(game,full=full)!=expected:
+            changed.append('Data/script.zip 或 Expansions' if 'Data/script.zip' in expected else '脚本来源或 Expansions')
     else:
         changed.append('旧运行目录缺少 sources.json，无法核对脚本和扩展包版本')
     return changed
@@ -135,7 +157,7 @@ def runtime_changes(game, root):
 
 def require_current(game, runtime, *, full=True):
     try:
-        changed = runtime_changes(game,runtime)
+        changed = runtime_changes(game,runtime,full=full)
     except (OSError,ValueError) as exc:
         raise ValueError('无法核对资源清单，请点「安装 / 更新」重建环境。') from exc
     if changed:
@@ -147,7 +169,7 @@ def require_current(game, runtime, *, full=True):
 
 def inspect_mode(game, runtime, mode, *, full=True):
     from session import server_library
-    from setup_runtime import CARDS, PLUGINS, check_runtime, required
+    from setup_runtime import CARDS, PLUGINS, check_runtime, required, script_source
     result = {'mode':mode, 'warnings':[], 'errors':[]}
     try:
         if os.name!='nt' or sys.maxsize<=2**32 or sys.version_info<(3,12):
@@ -181,7 +203,8 @@ def inspect_mode(game, runtime, mode, *, full=True):
                                  else f'DLL 检查进程异常退出 {probe.returncode}')
             if not result['build']:
                 result['warnings'].append('未验证的 DLL，导出名称匹配仍需实测协议、规则和回放')
-            required(game,[CARDS,'Data/locales/zh-CN/strings.conf','Data/lflist_merged.conf','Data/script.zip'])
+            required(game,[CARDS,'Data/locales/zh-CN/strings.conf','Data/lflist_merged.conf'])
+            result['scripts'] = script_source(game).relative_to(game).as_posix()
             if not runtime.is_dir():
                 raise ValueError(f'找不到运行目录 {runtime}，请先点「安装 / 更新」。')
             result['check'] = check_runtime(runtime)

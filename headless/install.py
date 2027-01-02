@@ -16,7 +16,7 @@ from pathlib import Path
 from compatibility import check_binary, digest, inspect_mode, require_current, version_hint
 from drive import write_atomic
 from local_paths import paths
-from setup_runtime import check_runtime, prepare, required
+from setup_runtime import check_runtime, prepare, required, script_source
 
 BASE = Path(__file__).resolve().parent
 ERRORS = (OSError, RuntimeError, ValueError, sqlite3.Error, zipfile.BadZipFile, subprocess.SubprocessError)
@@ -62,8 +62,9 @@ def setup(game, install, report=print):
     if game in BASE.parents or game==BASE:
         raise ValueError('请将桥接项目放在游戏目录以外，避免客户端升级时覆盖项目。')
     check_binary(game/'MDPro3.exe',x64=True)
-    required(game,['Data/script.zip','Data/lflist_merged.conf','Data/locales/zh-CN/cards.cdb','Data/locales/zh-CN/strings.conf'])
+    required(game,['Data/lflist_merged.conf','Data/locales/zh-CN/cards.cdb','Data/locales/zh-CN/strings.conf'])
     report(f'客户端  {version_hint(game) or "版本未知"}    Python {sys.version.split()[0]} x64')
+    report(f'卡片脚本  {script_source(game).relative_to(game).as_posix()}')
     try:
         with tempfile.TemporaryDirectory(dir=BASE) as tmp:
             probe = Path(tmp)/'test'

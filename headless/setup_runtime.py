@@ -22,6 +22,63 @@ PLUGINS = 'MDPro3_Data/Plugins/x86_64'
 SCRIPTS = re.compile(r'script/(?:c[0-9]+\.lua|constant\.lua|procedure\.lua|utility\.lua|LICENSE)')
 
 
+def complete_scripts(names):
+    names = set(names)
+    return {'constant.lua','utility.lua','procedure.lua'} <= names and any(
+        re.fullmatch(r'c[0-9]+\.lua',name) for name in names)
+
+
+def script_files(folder):
+    files = {}
+    with os.scandir(folder) as entries:
+        for entry in entries:
+            if SCRIPTS.fullmatch('script/'+entry.name):
+                if not entry.is_file(follow_symlinks=False):
+                    raise ValueError(f'脚本必须是普通文件：{entry.name}')
+                info = entry.stat(follow_symlinks=False)
+                files[entry.name] = (info.st_size,info.st_mtime_ns)
+    return files
+
+
+def script_prefix(bundle):
+    prefixes = [prefix for prefix in ('script/','') if complete_scripts(
+        name[len(prefix):] for name in bundle.namelist() if name.startswith(prefix))]
+    if len(prefixes)!=1:
+        raise ValueError('script.zip 应在根目录或 script 文件夹中包含一套完整脚本，请修复客户端资源。')
+    return prefixes[0]
+
+
+def script_source(game):
+    standard = game/'Data/script.zip'
+    if standard.is_file():
+        return standard
+    candidates = []
+    for base in ('','Data','StreamingAssets','StreamingAssets/Data',
+                 'MDPro3_Data/StreamingAssets','MDPro3_Data/StreamingAssets/Data'):
+        for name in ('script.zip','script','script/script'):
+            path = game
+            for part in (Path(base)/name).parts:
+                path /= part
+                if path.is_symlink() or path.is_junction():
+                    break
+            else:
+                if name=='script.zip' and path.is_file():
+                    try:
+                        with zipfile.ZipFile(path) as bundle:
+                            script_prefix(bundle)
+                    except (ValueError,zipfile.BadZipFile):
+                        continue
+                    candidates.append(path)
+                elif name!='script.zip' and path.is_dir() and complete_scripts(script_files(path)):
+                    candidates.append(path)
+    if not candidates:
+        raise ValueError('未找到完整的 script.zip 或已解压的 script 文件夹。请确认选中 MDPro3.exe 所在目录，并更新或修复客户端资源。')
+    if len(candidates)>1:
+        paths = '、'.join(p.relative_to(game).as_posix() for p in candidates)
+        raise ValueError(f'找到多套脚本：{paths}。请确认客户端版本并恢复对应的 Data/script.zip。')
+    return candidates[0]
+
+
 def required(root, names):
     missing = [str(root/name) for name in names if not (root/name).is_file()]
     if missing:
@@ -50,8 +107,9 @@ def check_runtime(root):
 def unpack(archive, root, expansion=False, manifest=None):
     # Extract only the flat files read by the engine, never arbitrary archive paths.
     with zipfile.ZipFile(archive) as bundle:
+        flat = not expansion and script_prefix(bundle)==''
         for entry in bundle.infolist():
-            name = entry.filename
+            name = 'script/'+entry.filename if flat else entry.filename
             if SCRIPTS.fullmatch(name):
                 target = root/name
             elif expansion and re.fullmatch(r'[\w.-]+\.cdb',name) and not reserved_name(name):
@@ -72,7 +130,8 @@ def prepare(game, root):
         raise ValueError(f'保留已有目录 {root}。请使用 --check 或设置新的 MDPRO3_RUNTIME_DIR')
     if game == root or game in root.parents:
         raise ValueError('请选择客户端以外的运行目录')
-    required(game,[CARDS,'Data/lflist_merged.conf','Data/script.zip'])
+    required(game,[CARDS,'Data/lflist_merged.conf'])
+    script = script_source(game)
     root.parent.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(dir=root.parent,prefix='mdpro3-stage-') as temp:
         stage = Path(temp)/'runtime'
@@ -81,9 +140,18 @@ def prepare(game, root):
         for name, alias in [(CARDS,'cards.cdb'),('Data/lflist_merged.conf','lflist.conf')]:
             shutil.copyfile(game/name,stage/name)
             shutil.copyfile(stage/name,stage/alias)
-        original = sources(game)
+        original = sources(game,script=script)
         manifest = {}
-        unpack(game/'Data/script.zip',stage,manifest=manifest)
+        if script.is_dir():
+            for name in script_files(script):
+                data = (script/name).read_bytes()
+                (stage/'script'/name).write_bytes(data)
+                manifest['script/'+name] = [len(data),hashlib.sha256(data).hexdigest()]
+        else:
+            try:
+                unpack(script,stage,manifest=manifest)
+            except zipfile.BadZipFile as exc:
+                raise ValueError(f'无法读取 {script.relative_to(game).as_posix()}，请更新或修复客户端资源。') from exc
         for pack in sorted((game/'Expansions').glob('*.ypk')):
             unpack(pack,stage,expansion=True,manifest=manifest)
         for db in sorted((game/'Expansions').glob('*.cdb')):

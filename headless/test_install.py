@@ -19,6 +19,8 @@ class InstallerTest(unittest.TestCase):
         self.base.mkdir(parents=True)
         self.game.mkdir()
         (self.game/'MDPro3.exe').touch()
+        (self.game/'Data').mkdir()
+        (self.game/'Data/script.zip').touch()
         self.settings = self.base/'local-settings.json'
         self.enterContext(patch.dict(os.environ))
         for key in ('MDPRO3_GAME_DIR','MDPRO3_RUNTIME_DIR'):
@@ -26,6 +28,18 @@ class InstallerTest(unittest.TestCase):
         self.enterContext(patch.object(install,'BASE',self.base))
         for name in ('check_binary','required'):
             self.enterContext(patch.object(install,name))
+
+    def test_diagnose_reports_unpacked_source_without_saving(self):
+        (self.game/'Data/script.zip').unlink()
+        folder = self.game/'script/script'
+        folder.mkdir(parents=True)
+        for name in ('constant','procedure','utility','c1'):
+            (folder/(name+'.lua')).write_bytes(b'return')
+        messages = []
+        with patch.object(install,'validate'):
+            install.setup(self.game,False,messages.append)
+        self.assertIn('script/script',' '.join(messages).replace('\\','/'))
+        self.assertFalse(self.settings.exists())
 
     def test_environment_override_does_not_mix_clients(self):
         saved = self.base/'runtime-original'
