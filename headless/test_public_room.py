@@ -78,7 +78,7 @@ class PublicRoomTest(unittest.TestCase):
             seat = Session.__new__(Session)
             seat.me = seat.active = me
             seat.phase, seat.turn, seat.lp = 4, 1, [8000,8000]
-            seat.chain, seat.targets, seat.observed = [], [], []
+            seat.chain, seat.targets, seat.observed, seat.pending_tosses = [], [], [], []
             seat.names = {1:'公开',2:'SECRET',3:'本席'}
             enemy = 1-me
             seat.field = {(enemy,zone,0):{'code':2,'position':8,'atk':12345,'def':12345}

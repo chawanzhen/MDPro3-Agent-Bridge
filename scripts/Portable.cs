@@ -58,7 +58,7 @@ class Portable : Form
 
     Portable()
     {
-        Text = "MDPro3 Agent Bridge   ·   Windows 便携版   1.0.0 RC10";
+        Text = "MDPro3 Agent Bridge   ·   Windows 便携版   1.0.0 RC11";
         Font = new Font("Microsoft YaHei UI", 10);
         StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new Size(760, 616);

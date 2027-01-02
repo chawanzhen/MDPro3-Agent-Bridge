@@ -120,6 +120,62 @@ class MaterialTests(unittest.TestCase):
             self.assertEqual(s.send.call_count,1)
 
 
+class TossTests(unittest.TestCase):
+    def seat(self, me=0):
+        s = begin()
+        del s.public_state
+        s.me, s.active, s.lp, s.observed = me, 0, [8000,8000], []
+        s.pending_tosses = []
+        s.strings = {600:'保留',601:'反转'}
+        return s
+
+    def test_rolls_reach_both_seats_before_explicit_choice(self):
+        for me in (0,1):
+            s = self.seat(me)
+            dice, coin = bytes([131,0,3,6,1,4]), bytes([130,1,2,0,1])
+            for packet in (dice,coin):
+                s.game(bytes([2,3,me])+i32(504))
+                s.battle_pass = s.file_plan = s.repeatable_chain = object()
+                s.game(packet)
+                self.assertIsNone(s.file_plan)
+                self.assertIsNone(s.repeatable_chain)
+                self.assertIsNone(s.battle_pass)
+                self.assertEqual(s.replay[-1],packet)
+            s.game(bytes([14,me,2])+i32(600)+i32(601))
+            view = drive.compact({'current':s.public_state(),'decision':s.pending})
+            self.assertIn(('敌' if me else '我')+' 掷骰子 原始结果 [6, 1, 4]',view['recent'][0])
+            self.assertIn(('我' if me else '敌')+' 抛硬币 原始结果 [反面(0), 正面(1)]',view['recent'][1])
+            self.assertEqual(view['choices'],['[0] 保留','[1] 反转'])
+            self.assertEqual(view['hint'],'')
+            s.send.assert_not_called()
+            choose(s,choice=1)
+            s.send.assert_called_once_with(1,i32(1))
+
+    def test_unseen_rolls_survive_moves_and_unique_replies_until_live_choice(self):
+        s = self.seat()
+        s.game(bytes([131,0,1,2]))
+        s.game(bytes([130,1,1,0]))
+        rolls = s.observed.copy()
+        for i in range(10):
+            s.game(bytes([50])+i32(101)+bytes([0,1,0,0,0,16,i,1])+i32(0))
+        s.game(bytes([14,0,1])+i32(600))
+        s.game(bytes([14,0,2])+i32(600)+i32(601))
+        self.assertEqual(s.send.call_count,1)
+        self.assertEqual(s.public_state()['recent'],rolls+s.observed[-9:])
+        choose(s,choice=0)
+        self.assertEqual(s.public_state()['recent'],s.observed[-9:])
+
+    def test_repeated_rolls_change_recent_and_invalid_packets_do_not_invent_results(self):
+        s = self.seat()
+        for _ in range(10):
+            before = s.public_state()['recent']
+            s.game(bytes([131,0,1,6]))
+            self.assertNotEqual(before,s.public_state()['recent'])
+        for packet in ([130],[130,0,2,1],[130,1,1,2],[131,0,1,0],[131,0,1,7],[131,2,1,5]):
+            s.game(bytes(packet))
+            self.assertIn('无法解析',s.observed[-1])
+
+
 class StreamTests(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))

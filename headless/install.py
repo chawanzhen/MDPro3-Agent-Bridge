@@ -228,7 +228,7 @@ def wizard(initial):
     from tkinter.scrolledtext import ScrolledText
 
     app = tk.Tk()
-    app.title('MDPro3 Agent Bridge  ·  RC10  ·  安装与诊断')
+    app.title('MDPro3 Agent Bridge  ·  RC11  ·  安装与诊断')
     app.configure(bg='#f1f5fa')
     app.option_add('*Font','{Microsoft YaHei UI} 10')
     app.columnconfigure(0,weight=1)

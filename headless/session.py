@@ -184,6 +184,17 @@ def card_names():
     return MappingProxyType(names)
 
 
+def expansion_effects():
+    effects = {}
+    for path in sorted((RUNTIME/'Expansions').glob('*.cdb')):
+        with closing(sqlite3.connect(path.as_uri()+'?mode=ro',uri=True)) as database:
+            columns = {row[1].lower() for row in database.execute('pragma table_info(texts)')}
+            fields = [f'str{i}' if f'str{i}' in columns else 'NULL' for i in range(1,17)]
+            for row in database.execute('select id,'+','.join(fields)+' from texts'):
+                effects[row[0]] = row[1:]
+    return effects
+
+
 def face_up(zone, position):
     return zone in (4,8,16,32) and position in (1,4,5)
 
@@ -205,6 +216,7 @@ class Session:
         self.replay_path = output/f'headless-{opponent.lower()}.yrp3d'
         self.cards = sqlite3.connect((RUNTIME/'Data/locales/zh-CN/cards.cdb').as_uri()+'?mode=ro',uri=True)
         self.names = card_names() if names is None else names
+        self.expansion_effects = expansion_effects()
         self.strings = {}
         for line in (GAME/'Data/locales/zh-CN/strings.conf').read_text(encoding='utf-8-sig').splitlines():
             if line.startswith('!system '):
@@ -227,6 +239,7 @@ class Session:
         self.chain = []
         self.targets = []
         self.observed = []
+        self.pending_tosses = []
         self.hint = 0
         self.selection_hint = None
         self.priority_event = None
@@ -308,8 +321,13 @@ class Session:
     def effect(self, desc):
         if desc < 10000:
             return self.strings.get(desc, str(desc))
-        row = self.cards.execute('select str'+str((desc & 15)+1)+' from texts where id=?',(desc>>4,)).fetchone()
-        return row[0] if row and row[0] else f'{self.label(desc>>4)}#{desc&15}'
+        code, index = divmod(desc,16)
+        if code in self.expansion_effects:
+            text = self.expansion_effects[code][index]
+        else:
+            row = self.cards.execute('select str'+str(index+1)+' from texts where id=?',(code,)).fetchone()
+            text = row and row[0]
+        return text or f'{self.label(code)}#{index}'
 
     def card_label(self, code, loc):
         # A selection can explicitly reveal a card. Never reconstruct a masked identity from a private slot.
@@ -369,9 +387,11 @@ class Session:
             self.observed.append(f'{self.label(shown)} {self.event_location(old)}→{self.event_location(new)}')
 
     def public_state(self):
+        start = max(0, len(self.observed)-9)
+        recent = [self.observed[i] for i in self.pending_tosses if i < start] + self.observed[start:]
         result={'turn':self.turn,'phase':PHASE.get(self.phase,self.phase),'active':'我' if self.active==self.me else '敌',
                 'lp':[self.lp[self.me],self.lp[1-self.me]] if self.me is not None else self.lp,
-                'chain':self.chain,'targets':self.targets,'recent':self.observed[-9:]}
+                'chain':self.chain,'targets':self.targets,'recent':recent}
         fields={}
         for loc, card in sorted(self.field.items()):
             side,zone,_=loc
@@ -386,7 +406,7 @@ class Session:
 
     def game(self, msg):
         kind=msg[0]; d=msg[1:]
-        if kind in (4,32,33,40,41,70,90) or (kind==50 and self.me in (d[4],d[8])):
+        if kind in (4,32,33,40,41,70,90,130,131) or (kind==50 and self.me in (d[4],d[8])):
             self.battle_pass = None
         if kind not in (3,16):
             self.repeatable_chain = None
@@ -457,6 +477,20 @@ class Session:
             else: self.lp[side]+=amt if kind==92 else -amt
         elif kind == 110:
             self.attacker=self.where(d[:4]); self.observed.append('攻击 '+self.attacker+' → '+(self.where(d[4:8]) if d[5] else '直接'))
+        elif kind in (130,131):
+            self.hint = 0
+            self.pending_tosses.append(len(self.observed))
+            event = f'T{self.turn} #{len(self.observed)+1}'
+            action = '抛硬币' if kind==130 else '掷骰子'
+            values = d[2:]
+            valid = (0,1) if kind==130 else range(1,7)
+            if not values or d[0] not in (0,1) or d[1]!=len(values) or any(v not in valid for v in values):
+                self.observed.append(f'{event} {action} 原始结果无法解析')
+            else:
+                side = '我' if d[0]==self.me else '敌'
+                faces = ('反面(0)','正面(1)')
+                result = ', '.join(faces[v] if kind==130 else str(v) for v in values)
+                self.observed.append(f'{event} {side} {action} 原始结果 [{result}]')
         elif kind in PROMPTS:
             self.prompt(kind,d)
 
@@ -804,6 +838,8 @@ class Session:
         self.log(self.decisions, source=source, prompt_id=p['id'], kind=p['kind'], elapsed_ms=elapsed,
                  turn=self.turn, phase=PHASE.get(self.phase), prompt=p['prompt'], choice=decision, legal=p['choices'],
                  reason=reason, wire_reply=reply.hex(), state=self.public_state(), **timing, **audit)
+        if source == self.live_source:
+            self.pending_tosses = []
         self.pending=None
         self.last_response_at = time.perf_counter()
         self.send(1,reply)

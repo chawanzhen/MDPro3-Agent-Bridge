@@ -4,6 +4,7 @@ import sqlite3
 import tempfile
 import unittest
 import zipfile
+from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 
@@ -74,6 +75,31 @@ class OfflineTest(unittest.TestCase):
                 ['cards.ypk','runtime/Expansions/addon.cdb','runtime/script/c123.lua','runtime/script/constant.lua'])
             with self.assertRaisesRegex(ValueError,'保留已有目录'):
                 prepare(Path(temp)/'client',root)
+
+    def test_options_use_the_winning_expansion_texts_in_wire_order(self):
+        with tempfile.TemporaryDirectory() as temp, patch.object(session,'RUNTIME',Path(temp)), patch.object(session,'GAME',Path(temp)):
+            root = Path(temp)
+            main = root/CARDS
+            main.parent.mkdir(parents=True)
+            main.with_name('strings.conf').write_text('!system 60 正面',encoding='utf8')
+            expansions = root/'Expansions'
+            expansions.mkdir()
+            for path, rows in [
+                (main, [(1000,'原卡','原效果',''),(1001,'普通卡','普通效果','')]),
+                (expansions/'a.cdb', [(1000,'旧卡','旧效果','')]),
+                (expansions/'z.cdb', [(1000,'新卡','','保留原结果'),(1002,'星','折射',None)]),
+            ]:
+                with closing(sqlite3.connect(path)) as db, db:
+                    db.execute('create table texts(id integer, name text, str5 text, str7 text)')
+                    db.executemany('insert into texts values (?,?,?,?)', rows)
+            seat = session.Session(root/'out',0,False)
+            with closing(seat.cards), seat.wire, seat.decisions:
+                seat.publish_live_status = False
+                seat.me = 0
+                ids = [1000*16+6,1002*16+4,1000*16+4,1002*16+6,1001*16+4,60]
+                seat.game(bytes([14,0,len(ids)])+b''.join(map(session.i32,ids)))
+                state = json.loads((seat.output/'state.json').read_text(encoding='utf8'))
+                self.assertEqual(state['decision']['choices'],['保留原结果','折射','新卡#4','星#6','普通效果','正面'])
 
     def test_only_card_names_are_shared_and_reloaded_for_each_room(self):
         with tempfile.TemporaryDirectory() as temp, patch.object(session,'RUNTIME',Path(temp)):

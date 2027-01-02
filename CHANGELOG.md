@@ -1,5 +1,14 @@
 # 更新记录
 
+## 1.0.0 RC11 · 无窗口投掷结果与扩展选项
+
+[下载 Windows x64 便携版](https://github.com/chawanzhen/MDPro3-Agent-Bridge/releases/download/v1.0.0-rc.11/MDPro3-Agent-Bridge-1.0.0-rc.11-win-x64.zip) · [发布说明与校验值](https://github.com/chawanzhen/MDPro3-Agent-Bridge/releases/tag/v1.0.0-rc.11)
+
+- 单次和常驻控制端都能在 `recent` 读到双方的原始骰子点数和硬币正反面，按投掷顺序列出。相同结果可区分，异常消息会提示无法解析。
+- 投掷会清除上一题残留的提示和战斗放行状态。旧计划中断，新的改点、翻面和目标选择交回模型。即便连续移卡或自动提交唯一合法回复，投掷记录仍保留到本席下一次现场回答。
+- 扩展卡的效果与选项从已安装扩展的 `texts.str1` 至 `str16` 读取，覆盖顺序与卡名一致。缺少文案时保留卡名和编号。原生候选顺序与回复格式不变。
+- 升级时请解压到新目录，点击「安装 / 更新」同步本机扩展。便携包不含游戏、扩展包或私人牌表。
+
 ## 1.0.0 RC10 · 环境检查、脚本兼容与开局保护
 
 [下载 Windows x64 便携版](https://github.com/chawanzhen/MDPro3-Agent-Bridge/releases/download/v1.0.0-rc.10/MDPro3-Agent-Bridge-1.0.0-rc.10-win-x64.zip) · [发布说明与校验值](https://github.com/chawanzhen/MDPro3-Agent-Bridge/releases/tag/v1.0.0-rc.10)

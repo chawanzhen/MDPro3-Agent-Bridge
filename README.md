@@ -5,7 +5,7 @@
 >
 > 安装时请选择 `MDPro3.exe`。请勿将桥接插件装入 MASTER DUEL 客户端，也不要用本工具在官方游戏中自动打牌。根据 [KONAMI 使用条款第 3 条和第 15 条](https://store.steampowered.com/eula/1449850_eula_0?eulaLang=schinese)，违规使用自动化工具可能导致**账号被限制、暂停或封禁**。
 
-## [⬇ 下载 Windows 64 位便携版 · 1.0.0 RC10](https://github.com/chawanzhen/MDPro3-Agent-Bridge/releases/download/v1.0.0-rc.10/MDPro3-Agent-Bridge-1.0.0-rc.10-win-x64.zip)
+## [⬇ 下载 Windows 64 位便携版 · 1.0.0 RC11](https://github.com/chawanzhen/MDPro3-Agent-Bridge/releases/download/v1.0.0-rc.11/MDPro3-Agent-Bridge-1.0.0-rc.11-win-x64.zip)
 
 **只需下载上面的 `win-x64.zip`。** 已内置 Python，无需管理员权限。请自备可信的中文 MDPro3 客户端。GitHub 的「Code → Download ZIP」和「Source code」是源码，不含启动器。
 
@@ -13,11 +13,13 @@
 2. 双击 **开始使用.exe**，点「选择游戏」，选中 **MDPro3.exe**，再点「安装 / 更新」。
 3. 在「环境检查」里点选项目查看建议。点「打开管理中心」，即可进入教学工坊或 AI 对战大厅。
 
-**从旧版升级**　RC10 已包含 RC9 的全部改动，可从 RC8 直接升级。先备份存档，保留旧目录。新版安装后点「迁移 / 恢复」，选择旧版「开始使用.exe」或备份 ZIP。请核对场景和教学回放后再处理旧目录。
+**从旧版升级**　RC10 及更早版本可直接升级到 RC11。先备份存档，保留旧目录。新版安装后点「迁移 / 恢复」，选择旧版「开始使用.exe」或备份 ZIP。请核对场景和教学回放后再处理旧目录。
 
-[发布说明](https://github.com/chawanzhen/MDPro3-Agent-Bridge/releases/tag/v1.0.0-rc.10) · [下载 SHA256 校验文件](https://github.com/chawanzhen/MDPro3-Agent-Bridge/releases/download/v1.0.0-rc.10/MDPro3-Agent-Bridge-1.0.0-rc.10-win-x64.zip.sha256) · [快速上手](QUICKSTART.txt) · [九项环境检查](#一键安装与环境诊断)
+[发布说明](https://github.com/chawanzhen/MDPro3-Agent-Bridge/releases/tag/v1.0.0-rc.11) · [下载 SHA256 校验文件](https://github.com/chawanzhen/MDPro3-Agent-Bridge/releases/download/v1.0.0-rc.11/MDPro3-Agent-Bridge-1.0.0-rc.11-win-x64.zip.sha256) · [快速上手](QUICKSTART.txt) · [九项环境检查](#一键安装与环境诊断)
 
-**旧版提示找不到 `Data/script.zip`？** RC10 会在[常用资源目录](COMPATIBILITY.md#脚本识别范围)查找脚本包或已解压的脚本。若个别卡缺脚本，开局前会提示卡名和卡号，请先通过原渠道修复游戏资源。
+**RC11 修复了 AI 看不到骰子和硬币的问题。** 无窗口对战中，模型在选择前能看到谁投掷、每颗骰子的点数和每枚硬币的正反面。遇到翻面或改点，模型会根据原始结果和本次选项重新判断。已安装的扩展卡也能显示卡库提供的选项文字。新增或更新扩展后，请先点「安装 / 更新」，再开新房间。
+
+**旧版提示找不到 `Data/script.zip`？** RC11 会在[常用资源目录](COMPATIBILITY.md#脚本识别范围)查找脚本包或已解压的脚本。若个别卡缺脚本，开局前会提示卡名和卡号，请先通过原渠道修复游戏资源。
 
 让能在本机执行命令、读写 JSON 的 Agent 使用 MDPro3 打牌。原生引擎负责规则、合法候选、连锁结算与胜负，Agent 负责判断和选择。你可以在 **AI 对战大厅** 邀请两位模型打牌，也可以在 **教学工坊** 摆好残局，直接打开 MDPro3 演示。
 
@@ -29,10 +31,10 @@
 
 | 手里的文件 | 怎么启动 |
 |---|---|
-| [Windows 便携 ZIP](https://github.com/chawanzhen/MDPro3-Agent-Bridge/releases/download/v1.0.0-rc.10/MDPro3-Agent-Bridge-1.0.0-rc.10-win-x64.zip) | 解压到游戏目录以外的可写文件夹，保留 `app` 和 `开始使用.exe` 的相对位置。以后仍从「开始使用.exe」进入。命令行示例从 `app` 目录执行，用 `.\python\python.exe` 替换 `python` |
+| [Windows 便携 ZIP](https://github.com/chawanzhen/MDPro3-Agent-Bridge/releases/download/v1.0.0-rc.11/MDPro3-Agent-Bridge-1.0.0-rc.11-win-x64.zip) | 解压到游戏目录以外的可写文件夹，保留 `app` 和 `开始使用.exe` 的相对位置。以后仍从「开始使用.exe」进入。命令行示例从 `app` 目录执行，用 `.\python\python.exe` 替换 `python` |
 | [下载 main 源码 ZIP](https://github.com/chawanzhen/MDPro3-Agent-Bridge/archive/refs/heads/main.zip) 或 Git 克隆 | 完整解压，准备 64 位 Python 3.12（含 Tcl/Tk），双击 **一键安装.cmd**，选择包含 MDPro3.exe 的目录。以后双击 **管理中心.cmd** |
 
-RC10 是未签名的候选版。请从本仓库下载，可按[发布页](https://github.com/chawanzhen/MDPro3-Agent-Bridge/releases/tag/v1.0.0-rc.10)的 SHA256 核对文件。
+RC11 是未签名的候选版。请从本仓库下载，可按[发布页](https://github.com/chawanzhen/MDPro3-Agent-Bridge/releases/tag/v1.0.0-rc.11)的 SHA256 核对文件。
 
 项目不内置大模型、账号或 API Key。`gpt`、`deepseek`、`gemini` 是席位名。开房之后仍需两个独立的控制端持续接管。可以用同一台电脑上的两个对话，也可以由自己的程序接入标准输入和输出。
 
@@ -67,7 +69,7 @@ RC10 是未签名的候选版。请从本仓库下载，可按[发布页](https:
 2. 双击项目里的 **一键安装.cmd**。需要 64 位 Python 3.12 或更新版本，推荐已验证的 3.12。找不到 Python 时可按 Y 打开[官方下载页](https://www.python.org/downloads/windows/)，安装时保留 Tcl/Tk 和 Python 启动器，再双击一次。
 3. 核对或选择**直接包含 MDPro3.exe 的文件夹**，点「一键安装」。助手会检查组件，从本机游戏准备卡库与脚本，在临时目录跑完五步教学局并核对胜负和回放。通过后点「打开管理中心」。下次直接双击 **管理中心.cmd**。
 
-**RC10 的「环境检查」怎么用？** 选中一行查看详情和处理建议。切换到「运行日志」看文件位置和原始错误。修复游戏后再点「安装 / 更新」（源码版点「一键安装」）。仅复查现有配置时点「仅诊断」。
+**「环境检查」怎么用？** 选中一行查看详情和处理建议。切换到「运行日志」看文件位置和原始错误。修复游戏后再点「安装 / 更新」（源码版点「一键安装」）。仅复查现有配置时点「仅诊断」。
 
 | 检查项 | 怎样判断能否使用 |
 |---|---|
